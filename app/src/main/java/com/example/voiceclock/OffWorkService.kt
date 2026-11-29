@@ -40,7 +40,9 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ready = false
+    private var initialized = false
     private var stopped = false
+    private var audioFocus: AudioFocusHelper? = null
     private var speechText: String? = null
     private var speechStarted = false
     private val handler = Handler(Looper.getMainLooper())
@@ -92,8 +94,12 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
 
         if (settings.vibrate) vibrate(settings.vibrateMode)
 
-        // TTS 可能还在初始化；onInit 里会再调用一次 speakNow
-        if (ready) speakNow()
+        // 申请音频焦点并跟随系统路由（耳机/蓝牙）；这里不压低其他应用，
+        // 提醒很短，避免打断用户正在听的音乐
+        audioFocus?.request(false)
+
+        // TTS 可能还在初始化，等 onInit 回调后再播；两边都调 maybeSpeak 保证只播一次
+        maybeSpeak()
         return START_NOT_STICKY
     }
 
@@ -101,13 +107,39 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         try {
             if (status == TextToSpeech.SUCCESS) {
                 val language = tts?.setLanguage(Locale.SIMPLIFIED_CHINESE)
-                ready = language != null && language >= TextToSpeech.LANG_AVAILABLE
+                val languageOk = language != null && language >= TextToSpeech.LANG_AVAILABLE
+                // 必须设置音频属性与语速，否则部分机型会走通话/媒体通道而听不到，
+                // 或语速声音与报时页不一致。
+                val helper = audioFocus ?: AudioFocusHelper(applicationContext).also { audioFocus = it }
+                val configured = tts?.let { TimeSpeech.configure(it, helper) } == true
+                ready = languageOk && configured
             }
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            Log.w(TAG, "TTS 初始化异常", error)
             ready = false
         }
+        initialized = true
         Log.i(TAG, "TTS 初始化 status=$status ready=$ready")
-        if (ready) speakNow() else stopSelf()
+        // 只有确认不可用时才停止；能播就播，speechText 可能还没赋值，交给 maybeSpeak
+        if (!ready) {
+            Log.w(TAG, "语音引擎不可用，放弃本次播报")
+            stopSelf()
+        } else {
+            maybeSpeak()
+        }
+    }
+
+    /**
+     * 同时等待「TTS 就绪」与「文案已赋值」两个条件。
+     *
+     * 之前 onInit 里直接调 speakNow()，若 TTS 初始化早于 onStartCommand，
+     * speechText 还是 null，speakNow 直接 return，结果什么都不播。
+     */
+    private fun maybeSpeak() {
+        if (stopped || speechStarted) return
+        if (!initialized || !ready) return
+        if (speechText == null) return
+        speakNow()
     }
 
     /** 播报正文（只播一次）。 */
@@ -218,6 +250,12 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
             // 忽略
         }
         tts = null
+        try {
+            audioFocus?.release()
+        } catch (_: Throwable) {
+            // 忽略
+        }
+        audioFocus = null
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (_: Throwable) {

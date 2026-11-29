@@ -335,11 +335,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addLabel(offWorkDetail, "默认振动；关闭「播报时振动」后只播报不振动。", 13f)
+        // 注意：这两个开关必须加到 offWorkDetail，之前误加到 root（报时页），
+        // 导致在「上下班提醒」页看不到振动开关。
         offWorkOnlyHeadsetSwitch = makeSwitch(
-            root, "只在耳机/蓝牙连接时播报", OffWorkSettingsStorage.load(this).onlyHeadset
+            offWorkDetail, "只在耳机/蓝牙连接时播报", OffWorkSettingsStorage.load(this).onlyHeadset
         )
         offWorkVibrateSwitch = makeSwitch(
-            root, "播报时振动", OffWorkSettingsStorage.load(this).vibrate
+            offWorkDetail, "播报时振动", OffWorkSettingsStorage.load(this).vibrate
         )
         addLabel(offWorkDetail, "振动模式", 15f)
         offWorkVibrateModeSpinner = Spinner(this)

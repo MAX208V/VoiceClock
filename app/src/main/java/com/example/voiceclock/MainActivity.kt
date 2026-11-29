@@ -54,7 +54,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var solarTermSwitch: Switch? = null
     // 上下班提醒
     private var offWorkEnabledSwitch: Switch? = null
-    private var offWorkOnlyHeadsetSwitch: Switch? = null
+    private var offWorkDevicePolicySpinner: Spinner? = null
     private var offWorkVibrateSwitch: Switch? = null
     private var offWorkVibrateModeSpinner: Spinner? = null
     private var offWorkRangeContainer: LinearLayout? = null
@@ -334,12 +334,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             offWorkDetail.addView(dayRow)
         }
 
+        // ---- 播报输出设备 ----
+        addLabel(offWorkDetail, "播报输出设备", 15f)
+        val deviceStatus = TextView(this)
+        deviceStatus.textSize = 12f
+        deviceStatus.setPadding(0, dp(2), 0, dp(6))
+        deviceStatus.text = currentOutputDescription()
+        offWorkDetail.addView(deviceStatus)
+
+        offWorkDevicePolicySpinner = Spinner(this)
+        val policyLabels = DevicePolicy.values().map { it.label() }
+        val policyValues = DevicePolicy.values()
+        offWorkDevicePolicySpinner?.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item, policyLabels
+        )
+        offWorkDevicePolicySpinner?.setSelection(
+            policyValues.indexOf(OffWorkSettingsStorage.load(this).devicePolicy).coerceAtLeast(0)
+        )
+        offWorkDevicePolicySpinner?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val cur = OffWorkSettingsStorage.load(this@MainActivity)
+                OffWorkSettingsStorage.save(this@MainActivity, cur.copy(devicePolicy = policyValues[position]))
+                deviceStatus.text = currentOutputDescription()
+                onSettingChanged()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        offWorkDetail.addView(offWorkDevicePolicySpinner)
+
+        addButton(offWorkDetail, "刷新当前输出设备") {
+            deviceStatus.text = currentOutputDescription()
+        }
+
         addLabel(offWorkDetail, "默认振动；关闭「播报时振动」后只播报不振动。", 13f)
         // 注意：这两个开关必须加到 offWorkDetail，之前误加到 root（报时页），
         // 导致在「上下班提醒」页看不到振动开关。
-        offWorkOnlyHeadsetSwitch = makeSwitch(
-            offWorkDetail, "只在耳机/蓝牙连接时播报", OffWorkSettingsStorage.load(this).onlyHeadset
-        )
         offWorkVibrateSwitch = makeSwitch(
             offWorkDetail, "播报时振动", OffWorkSettingsStorage.load(this).vibrate
         )
@@ -796,7 +825,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val off = OffWorkSettingsStorage.load(this)
             val updated = off.copy(
                 enabled = offWorkEnabledSwitch?.isChecked ?: off.enabled,
-                onlyHeadset = offWorkOnlyHeadsetSwitch?.isChecked ?: off.onlyHeadset,
                 vibrate = offWorkVibrateSwitch?.isChecked ?: off.vibrate
             )
             if (updated != off) OffWorkSettingsStorage.save(this, updated)
@@ -1236,6 +1264,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         value
     } catch (_: Throwable) {
         0x22000000
+    }
+
+    /**
+     * 描述当前音频输出设备，供界面显示。
+     *
+     * 只做展示用途，判断是否耳机与播报服务里的逻辑保持一致。
+     */
+    private fun currentOutputDescription(): String {
+        return try {
+            val manager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            val devices = manager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            val names = devices.mapNotNull { device ->
+                when (device.type) {
+                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "有线耳机（带麦）"
+                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "有线耳机"
+                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "蓝牙音频"
+                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "蓝牙通话"
+                    android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB 耳机"
+                    android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "手机扬声器"
+                    android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "听筒"
+                    else -> null
+                }
+            }.distinct()
+            val headset = names.any { it.contains("耳机") || it.contains("蓝牙") }
+            val head = if (headset) "当前已连接耳机/蓝牙，会正常播报" else "当前未连接耳机，走手机扬声器"
+            "当前输出：" + (if (names.isEmpty()) "未知" else names.joinToString("、")) + "\n" + head
+        } catch (error: Throwable) {
+            "当前输出：无法读取（${error.message}）"
+        }
     }
 
     /** 分钟数（0 点起算）转 HH:mm。 */

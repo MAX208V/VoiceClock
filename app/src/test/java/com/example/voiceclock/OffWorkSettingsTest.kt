@@ -421,6 +421,56 @@ class OffWorkSettingsTest {
         assertEquals(MAX_ADVANCE_MINUTES, decoded.advanceBreakMinutes)
     }
 
+    // ---------- 播放设备策略 ----------
+
+    @Test fun alwaysPolicySpeaksWithAndWithoutHeadset() {
+        val settings = OffWorkSettings(devicePolicy = DevicePolicy.ALWAYS, vibrate = true)
+        assertTrue(settings.decideOutput(true).speak)
+        assertTrue(settings.decideOutput(false).speak)
+        assertTrue(settings.decideOutput(false).vibrate)
+    }
+
+    @Test fun headsetOnlyIsSilentWithoutHeadset() {
+        val settings = OffWorkSettings(devicePolicy = DevicePolicy.HEADSET_ONLY, vibrate = true)
+        // 有耳机：正常播报 + 振动
+        assertTrue(settings.decideOutput(true).speak)
+        assertTrue(settings.decideOutput(true).vibrate)
+        // 无耳机：既不播也不振
+        assertFalse(settings.decideOutput(false).speak)
+        assertFalse(settings.decideOutput(false).vibrate)
+    }
+
+    @Test fun headsetSpeakElseVibrateOnlyWithoutHeadset() {
+        val settings = OffWorkSettings(
+            devicePolicy = DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE, vibrate = true
+        )
+        // 有耳机：播报 + 振动
+        assertTrue(settings.decideOutput(true).speak)
+        assertTrue(settings.decideOutput(true).vibrate)
+        // 仅扬声器：不播报，但振动
+        assertFalse("扬声器下不发声", settings.decideOutput(false).speak)
+        assertTrue("扬声器下仍振动", settings.decideOutput(false).vibrate)
+    }
+
+    @Test fun vibrateSwitchOffDisablesVibrationEverywhere() {
+        val settings = OffWorkSettings(
+            devicePolicy = DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE, vibrate = false
+        )
+        assertFalse(settings.decideOutput(true).vibrate)
+        assertFalse(settings.decideOutput(false).vibrate)
+        assertTrue(settings.decideOutput(true).speak)
+    }
+
+    @Test fun devicePolicyDefaultsToAlways() {
+        assertEquals(DevicePolicy.ALWAYS, OffWorkSettings().devicePolicy)
+    }
+
+    @Test fun devicePolicyLabelsAreDistinct() {
+        val labels = DevicePolicy.values().map { it.label() }
+        assertEquals(DevicePolicy.values().size, labels.distinct().size)
+        assertTrue(labels.all { it.isNotBlank() })
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

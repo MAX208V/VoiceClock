@@ -121,17 +121,24 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         speechText = kind.text(minutes)
         Log.i(TAG, "触发提醒 kind=$kind text=$speechText")
 
-        // 只耳机模式：没有耳机/蓝牙输出就静默跳过（不播报也不振动）
-        if (settings.onlyHeadset && !isHeadsetConnected()) {
-            Log.i(TAG, "仅耳机模式，但未检测到耳机/蓝牙设备，跳过本次提醒")
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        // 按播放设备策略决定「是否出声、是否振动」（判定逻辑为纯函数，有单测覆盖）
+        val headset = isHeadsetConnected()
+        val decision = settings.decideOutput(headset)
+        val shouldSpeak = decision.speak
+        val shouldVibrate = decision.vibrate
+        Log.i(TAG, "设备策略=${settings.devicePolicy} 耳机=$headset 播报=$shouldSpeak 振动=$shouldVibrate")
 
         acquireWakeLock()
         holdFor(MAX_ALIVE_MS)
 
-        if (settings.vibrate) vibrate(settings.vibrateMode)
+        if (shouldVibrate) vibrate(settings.vibrateMode)
+
+        if (!shouldSpeak) {
+            // 不出声：振动已完成，直接收尾
+            Log.i(TAG, "按设备策略跳过语音播报")
+            handler.postDelayed({ stopSelf() }, if (shouldVibrate) 1_200L else 100L)
+            return START_NOT_STICKY
+        }
 
         // 申请音频焦点并跟随系统路由（耳机/蓝牙）；这里不压低其他应用，
         // 提醒很短，避免打断用户正在听的音乐

@@ -8,6 +8,29 @@ enum class VibrateMode { SHORT, LONG, DOUBLE }
 /** 提前提醒分钟数的上限，避免误填过大。 */
 const val MAX_ADVANCE_MINUTES = 180
 
+/**
+ * 播放设备策略：决定不同输出设备下「是否出声、是否振动」。
+ *
+ * 振动开关仍独立生效，这里只控制「要不要发声」。
+ */
+enum class DevicePolicy {
+    /** 任何设备都播报。 */
+    ALWAYS,
+
+    /** 只有耳机/蓝牙连接时才播报；否则完全静默（不播也不振）。 */
+    HEADSET_ONLY,
+
+    /** 耳机/蓝牙时播报；只有扬声器时**不发声、只振动**。 */
+    HEADSET_SPEAK_ELSE_VIBRATE;
+
+    /** 界面显示用。 */
+    fun label(): String = when (this) {
+        ALWAYS -> "总是播报（跟随当前输出设备）"
+        HEADSET_ONLY -> "仅耳机/蓝牙时播报，否则静默"
+        HEADSET_SPEAK_ELSE_VIBRATE -> "耳机/蓝牙时播报，仅扬声器时只振动"
+    }
+}
+
 /** 提醒种类。文案在此集中定义，避免多处硬编码不一致。 */
 enum class ReminderKind {
     /** 上班前 N 分钟。 */
@@ -109,7 +132,7 @@ data class OffWorkSettings(
     val enabled: Boolean = false,
     val ranges: List<TimeRange> = listOf(TimeRange()),
     val weekdays: Set<Int> = setOf(1, 2, 3, 4, 5),
-    val onlyHeadset: Boolean = false,
+    val devicePolicy: DevicePolicy = DevicePolicy.ALWAYS,
     val vibrate: Boolean = true,
     val vibrateMode: VibrateMode = VibrateMode.SHORT
 ) {
@@ -212,6 +235,24 @@ data class OffWorkSettings(
     private fun minuteOfDay(day: ZonedDateTime, minuteOfDay: Int): ZonedDateTime =
         day.withHour(minuteOfDay / 60).withMinute(minuteOfDay % 60).withSecond(0).withNano(0)
 
+    /**
+     * 按设备策略决定本次提醒「是否出声」「是否振动」。
+     *
+     * 纯函数，便于单元测试；服务端与界面都用同一份判定，避免行为不一致。
+     *
+     * @param headset 当前是否连接耳机/蓝牙
+     */
+    fun decideOutput(headset: Boolean): Output {
+        return when (devicePolicy) {
+            DevicePolicy.ALWAYS -> Output(speak = true, vibrate = vibrate)
+            DevicePolicy.HEADSET_ONLY -> Output(speak = headset, vibrate = vibrate && headset)
+            DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE -> Output(speak = headset, vibrate = vibrate)
+        }
+    }
+
+    /** 一次提醒的输出决策。 */
+    data class Output(val speak: Boolean, val vibrate: Boolean)
+
     /** 按 kind 取对应的开关。 */
     private fun add(
         out: MutableList<Reminder>,
@@ -244,12 +285,31 @@ object OffWorkSettingsStorage {
             enabled = p.getBoolean("enabled", false),
             ranges = loadRanges(p),
             weekdays = weekdays.takeIf { it.isNotEmpty() } ?: setOf(1, 2, 3, 4, 5),
-            onlyHeadset = p.getBoolean("onlyHeadset", false),
+            devicePolicy = loadDevicePolicy(p),
             vibrate = p.getBoolean("vibrate", true),
             vibrateMode = runCatching {
                 VibrateMode.valueOf(p.getString("vibrateMode", VibrateMode.SHORT.name) ?: VibrateMode.SHORT.name)
             }.getOrDefault(VibrateMode.SHORT)
         )
+    }
+
+    /**
+     * 读取播放设备策略。
+     *
+     * 旧版本只有布尔值 onlyHeadset：true 表示「仅耳机播报」，
+     * 这里把它迁移成对应枚举，保证升级后行为不变。
+     */
+    private fun loadDevicePolicy(p: android.content.SharedPreferences): DevicePolicy {
+        val raw = p.getString("devicePolicy", null)
+        if (raw != null) {
+            runCatching { DevicePolicy.valueOf(raw) }.getOrNull()?.let { return it }
+        }
+        // 未迁移过：按旧的布尔值还原
+        return if (p.getBoolean("onlyHeadset", false)) {
+            DevicePolicy.HEADSET_ONLY
+        } else {
+            DevicePolicy.ALWAYS
+        }
     }
 
     private fun loadRanges(p: android.content.SharedPreferences): List<TimeRange> {
@@ -326,7 +386,7 @@ object OffWorkSettingsStorage {
             .putBoolean("enabled", settings.enabled)
             .putString("ranges", settings.ranges.joinToString(";") { encodeRange(it) })
             .putString("weekdays", settings.weekdays.sorted().joinToString(","))
-            .putBoolean("onlyHeadset", settings.onlyHeadset)
+            .putString("devicePolicy", settings.devicePolicy.name)
             .putBoolean("vibrate", settings.vibrate)
             .putString("vibrateMode", settings.vibrateMode.name)
             .apply()

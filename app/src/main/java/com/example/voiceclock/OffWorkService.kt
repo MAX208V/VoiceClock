@@ -18,6 +18,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import java.util.Locale
 
@@ -35,7 +36,11 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         private const val CHANNEL = "off_work"
         private const val NOTIFICATION_ID = 2
         /** 服务最长存活时间，兜底防止 TTS 卡死导致通知常驻。 */
-        private const val MAX_ALIVE_MS = 30_000L
+        /**
+         * 服务最长存活时间，仅作为兜底。
+         * 正常流程是「正文播完 -> onDone -> 停止」，这里只是防止引擎卡死导致通知常驻。
+         */
+        private const val MAX_ALIVE_MS = 90_000L
     }
 
     private var tts: TextToSpeech? = null
@@ -45,6 +50,7 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
     private var audioFocus: AudioFocusHelper? = null
     private var speechText: String? = null
     private var speechStarted = false
+    private var utteranceStarted = false
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var vibrator: Vibrator? = null
@@ -60,6 +66,39 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         }
         vibrator = obtainVibrator()
         tts = TextToSpeech(this, this)
+        try {
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    utteranceStarted = true
+                    Log.i(TAG, "开始发声 $utteranceId")
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    Log.i(TAG, "发声完成 $utteranceId")
+                    if (utteranceId != null && !utteranceId.endsWith(":lead")) {
+                        // 正文播完再收尾，给引擎一点释放时间
+                        handler.postDelayed({ stopSelf() }, 800L)
+                    }
+                }
+
+                @Deprecated("兼容旧接口")
+                override fun onError(utteranceId: String?) {
+                    Log.w(TAG, "发声失败 $utteranceId")
+                    if (utteranceId == null || !utteranceId.endsWith(":lead")) {
+                        handler.postDelayed({ stopSelf() }, 800L)
+                    }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    Log.w(TAG, "发声失败 $utteranceId code=$errorCode")
+                    if (utteranceId == null || !utteranceId.endsWith(":lead")) {
+                        handler.postDelayed({ stopSelf() }, 800L)
+                    }
+                }
+            })
+        } catch (error: Throwable) {
+            Log.w(TAG, "设置发声监听失败", error)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -147,11 +186,24 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         if (stopped || speechStarted) return
         val text = speechText ?: return
         speechStarted = true
+        val engine = tts
+        if (engine == null) {
+            Log.w(TAG, "TTS 实例为空，无法播报")
+            stopSelf()
+            return
+        }
         try {
             // 前导停顿抵消蓝牙链路延迟
-            tts?.speak(TimeSpeech.LEAD_TEXT, TextToSpeech.QUEUE_FLUSH, null, "offwork:lead")
-            val result = tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "offwork:text")
-            Log.i(TAG, "播报「$text」result=$result")
+            val lead = engine.speak(TimeSpeech.LEAD_TEXT, TextToSpeech.QUEUE_FLUSH, null, "offwork:lead")
+            val result = engine.speak(text, TextToSpeech.QUEUE_ADD, null, "offwork:text")
+            Log.i(TAG, "播报「$text」lead=$lead result=$result lang=${engine.voice?.locale}")
+            if (result != TextToSpeech.SUCCESS) {
+                Log.w(TAG, "TTS 拒绝播报，result=$result")
+            }
+            // 若 6 秒内引擎没有真正开始发声，说明静默失败，记日志便于排查
+            handler.postDelayed({
+                if (!utteranceStarted) Log.w(TAG, "6 秒内未开始发声，可能是引擎静默失败")
+            }, 6_000L)
         } catch (error: Throwable) {
             Log.w(TAG, "播报失败", error)
             stopSelf()

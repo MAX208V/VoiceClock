@@ -41,6 +41,8 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
          * 正常流程是「正文播完 -> onDone -> 停止」，这里只是防止引擎卡死导致通知常驻。
          */
         private const val MAX_ALIVE_MS = 90_000L
+        /** 正文的 utteranceId。 */
+        private const val TEXT_ID = "offwork:text"
     }
 
     private var tts: TextToSpeech? = null
@@ -75,8 +77,8 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
 
                 override fun onDone(utteranceId: String?) {
                     Log.i(TAG, "发声完成 $utteranceId")
-                    if (utteranceId != null && !utteranceId.endsWith(":lead")) {
-                        // 正文播完再收尾，给引擎一点释放时间
+                    // 只有正文播完才收尾；前导停顿结束不算
+                    if (utteranceId == TEXT_ID) {
                         handler.postDelayed({ stopSelf() }, 800L)
                     }
                 }
@@ -84,14 +86,14 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
                 @Deprecated("兼容旧接口")
                 override fun onError(utteranceId: String?) {
                     Log.w(TAG, "发声失败 $utteranceId")
-                    if (utteranceId == null || !utteranceId.endsWith(":lead")) {
+                    if (utteranceId == TEXT_ID || utteranceId == null) {
                         handler.postDelayed({ stopSelf() }, 800L)
                     }
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
                     Log.w(TAG, "发声失败 $utteranceId code=$errorCode")
-                    if (utteranceId == null || !utteranceId.endsWith(":lead")) {
+                    if (utteranceId == TEXT_ID || utteranceId == null) {
                         handler.postDelayed({ stopSelf() }, 800L)
                     }
                 }
@@ -131,7 +133,8 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         acquireWakeLock()
         holdFor(MAX_ALIVE_MS)
 
-        if (shouldVibrate) vibrate(settings.vibrateMode)
+        // 休息与上下班使用各自的振动模式，便于不看手机也能分辨提醒类型
+        if (shouldVibrate) vibrate(settings.vibrateModeFor(kind))
 
         if (!shouldSpeak) {
             // 不出声：振动已完成，直接收尾
@@ -200,10 +203,16 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
             return
         }
         try {
-            // 前导停顿抵消蓝牙链路延迟
-            val lead = engine.speak(TimeSpeech.LEAD_TEXT, TextToSpeech.QUEUE_FLUSH, null, "offwork:lead")
-            val result = engine.speak(text, TextToSpeech.QUEUE_ADD, null, "offwork:text")
-            Log.i(TAG, "播报「$text」lead=$lead result=$result lang=${engine.voice?.locale}")
+            // 停顿与正文合并成一句，避免「前导停顿 + QUEUE_ADD 正文」的排队竞态。
+            // 之前分开两次 speak，部分引擎在前导逗号结束时就把队列清空，
+            // 正文只念出开头两个字就戛然而止。
+            val result = engine.speak(
+                TimeSpeech.LEAD_TEXT + text,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                TEXT_ID
+            )
+            Log.i(TAG, "播报「$text」result=$result lang=${engine.voice?.locale}")
             if (result != TextToSpeech.SUCCESS) {
                 Log.w(TAG, "TTS 拒绝播报，result=$result")
             }

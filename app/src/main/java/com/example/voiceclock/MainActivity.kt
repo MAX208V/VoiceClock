@@ -57,6 +57,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var offWorkDevicePolicySpinner: Spinner? = null
     private var offWorkVibrateSwitch: Switch? = null
     private var offWorkVibrateModeSpinner: Spinner? = null
+    private var offWorkBreakVibrateModeSpinner: Spinner? = null
     private var offWorkRangeContainer: LinearLayout? = null
     private var offWorkDetailContainer: LinearLayout? = null
     private val offWorkDayChecks = ArrayList<CheckBox>()
@@ -372,10 +373,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         offWorkVibrateSwitch = makeSwitch(
             offWorkDetail, "播报时振动", OffWorkSettingsStorage.load(this).vibrate
         )
-        addLabel(offWorkDetail, "振动模式", 15f)
-        offWorkVibrateModeSpinner = Spinner(this)
         val vibrateLabels = listOf("短振", "长振", "两次短振")
         val vibrateValues = VibrateMode.values()
+
+        // 上下班振动模式
+        addLabel(offWorkDetail, "上下班振动模式（上班前/上班/下班前/下班）", 15f)
+        offWorkVibrateModeSpinner = Spinner(this)
         offWorkVibrateModeSpinner?.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, vibrateLabels
         )
@@ -391,6 +394,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         offWorkDetail.addView(offWorkVibrateModeSpinner)
+
+        // 休息振动模式
+        addLabel(offWorkDetail, "休息振动模式（休息前/休息开始/休息结束）", 15f)
+        offWorkBreakVibrateModeSpinner = Spinner(this)
+        offWorkBreakVibrateModeSpinner?.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item, vibrateLabels
+        )
+        offWorkBreakVibrateModeSpinner?.setSelection(
+            vibrateValues.indexOf(OffWorkSettingsStorage.load(this).breakVibrateMode).coerceAtLeast(0)
+        )
+        offWorkBreakVibrateModeSpinner?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val cur = OffWorkSettingsStorage.load(this@MainActivity)
+                OffWorkSettingsStorage.save(
+                    this@MainActivity, cur.copy(breakVibrateMode = vibrateValues[position])
+                )
+                onSettingChanged()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        offWorkDetail.addView(offWorkBreakVibrateModeSpinner)
 
         addLabel(offWorkDetail, "试听", 15f)
         addButton(offWorkDetail, "试听上班到点") { previewReminder(ReminderKind.ON_START) }

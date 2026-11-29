@@ -134,7 +134,10 @@ data class OffWorkSettings(
     val weekdays: Set<Int> = setOf(1, 2, 3, 4, 5),
     val devicePolicy: DevicePolicy = DevicePolicy.ALWAYS,
     val vibrate: Boolean = true,
-    val vibrateMode: VibrateMode = VibrateMode.SHORT
+    /** 上下班提醒（上班前/上班/下班前/下班）的振动模式。 */
+    val vibrateMode: VibrateMode = VibrateMode.SHORT,
+    /** 休息提醒（休息前/休息开始/休息结束）的振动模式，默认与上下班区分。 */
+    val breakVibrateMode: VibrateMode = VibrateMode.DOUBLE
 ) {
     /** 按上班时刻排序的启用段。 */
     fun activeRanges(): List<TimeRange> =
@@ -253,6 +256,19 @@ data class OffWorkSettings(
     /** 一次提醒的输出决策。 */
     data class Output(val speak: Boolean, val vibrate: Boolean)
 
+    /**
+     * 某类提醒该用哪种振动模式。
+     *
+     * 休息相关三种（休息前/休息开始/休息结束）用 breakVibrateMode，
+     * 其余上下班相关用 vibrateMode，便于不看手机也能分辨类型。
+     */
+    fun vibrateModeFor(kind: ReminderKind): VibrateMode = when (kind) {
+        ReminderKind.BEFORE_BREAK,
+        ReminderKind.BREAK_START,
+        ReminderKind.BREAK_END -> breakVibrateMode
+        else -> vibrateMode
+    }
+
     /** 按 kind 取对应的开关。 */
     private fun add(
         out: MutableList<Reminder>,
@@ -287,6 +303,7 @@ object OffWorkSettingsStorage {
             weekdays = weekdays.takeIf { it.isNotEmpty() } ?: setOf(1, 2, 3, 4, 5),
             devicePolicy = loadDevicePolicy(p),
             vibrate = p.getBoolean("vibrate", true),
+            breakVibrateMode = loadVibrateMode(p, "breakVibrateMode", VibrateMode.DOUBLE),
             vibrateMode = runCatching {
                 VibrateMode.valueOf(p.getString("vibrateMode", VibrateMode.SHORT.name) ?: VibrateMode.SHORT.name)
             }.getOrDefault(VibrateMode.SHORT)
@@ -310,6 +327,16 @@ object OffWorkSettingsStorage {
         } else {
             DevicePolicy.ALWAYS
         }
+    }
+
+    /** 读取振动模式，异常值回退到给定的默认值。 */
+    private fun loadVibrateMode(
+        p: android.content.SharedPreferences,
+        key: String,
+        fallback: VibrateMode
+    ): VibrateMode {
+        val raw = p.getString(key, null) ?: return fallback
+        return runCatching { VibrateMode.valueOf(raw) }.getOrDefault(fallback)
     }
 
     private fun loadRanges(p: android.content.SharedPreferences): List<TimeRange> {
@@ -389,6 +416,7 @@ object OffWorkSettingsStorage {
             .putString("devicePolicy", settings.devicePolicy.name)
             .putBoolean("vibrate", settings.vibrate)
             .putString("vibrateMode", settings.vibrateMode.name)
+            .putString("breakVibrateMode", settings.breakVibrateMode.name)
             .apply()
     }
 }

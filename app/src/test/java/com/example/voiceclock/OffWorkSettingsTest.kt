@@ -471,6 +471,41 @@ class OffWorkSettingsTest {
         assertTrue(labels.all { it.isNotBlank() })
     }
 
+    // ---------- 上下班与休息使用不同振动模式 ----------
+
+    @Test fun breakRemindersUseBreakVibrateMode() {
+        val settings = OffWorkSettings(
+            vibrateMode = VibrateMode.SHORT,
+            breakVibrateMode = VibrateMode.LONG
+        )
+        // 休息相关三种都用休息模式
+        assertEquals(VibrateMode.LONG, settings.vibrateModeFor(ReminderKind.BEFORE_BREAK))
+        assertEquals(VibrateMode.LONG, settings.vibrateModeFor(ReminderKind.BREAK_START))
+        assertEquals(VibrateMode.LONG, settings.vibrateModeFor(ReminderKind.BREAK_END))
+    }
+
+    @Test fun workRemindersUseWorkVibrateMode() {
+        val settings = OffWorkSettings(
+            vibrateMode = VibrateMode.SHORT,
+            breakVibrateMode = VibrateMode.LONG
+        )
+        assertEquals(VibrateMode.SHORT, settings.vibrateModeFor(ReminderKind.BEFORE_START))
+        assertEquals(VibrateMode.SHORT, settings.vibrateModeFor(ReminderKind.ON_START))
+        assertEquals(VibrateMode.SHORT, settings.vibrateModeFor(ReminderKind.BEFORE_END))
+        assertEquals(VibrateMode.SHORT, settings.vibrateModeFor(ReminderKind.ON_END))
+    }
+
+    @Test fun breakVibrateModeDefaultsDifferFromWork() {
+        val settings = OffWorkSettings()
+        // 默认在手机上不掏出来也能分辨：上下班短振，休息两次短振
+        assertEquals(VibrateMode.SHORT, settings.vibrateMode)
+        assertEquals(VibrateMode.DOUBLE, settings.breakVibrateMode)
+        assertTrue(
+            "默认两种模式应不同，便于区分",
+            settings.vibrateMode != settings.breakVibrateMode
+        )
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

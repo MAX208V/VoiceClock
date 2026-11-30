@@ -58,6 +58,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var offWorkVibrateSwitch: Switch? = null
     private var offWorkVibrateModeSpinner: Spinner? = null
     private var offWorkBreakVibrateModeSpinner: Spinner? = null
+    private var offWorkChimeSwitch: Switch? = null
+    private var offWorkChimeStatus: TextView? = null
     private var offWorkRangeContainer: LinearLayout? = null
     private var offWorkDetailContainer: LinearLayout? = null
     private val offWorkDayChecks = ArrayList<CheckBox>()
@@ -416,6 +418,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         offWorkDetail.addView(offWorkBreakVibrateModeSpinner)
 
+        // ---- 提醒铃声 ----
+        addLabel(offWorkDetail, "提醒铃声", 15f)
+        val chimeStatus = TextView(this)
+        chimeStatus.textSize = 12f
+        chimeStatus.setPadding(0, dp(2), 0, dp(4))
+        chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
+        offWorkChimeStatus = chimeStatus
+        offWorkDetail.addView(chimeStatus)
+
+        val chimeHolder = LinearLayout(this)
+        chimeHolder.orientation = LinearLayout.VERTICAL
+        chimeHolder.visibility = if (OffWorkSettingsStorage.load(this).chimeEnabled) View.VISIBLE else View.GONE
+
+        val pickChime = Button(this)
+        pickChime.text = "选择铃声（系统铃声 / 内置）"
+        pickChime.setOnClickListener {
+            try {
+                val cur = OffWorkSettingsStorage.load(this)
+                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                intent.putExtra(
+                    RingtoneManager.EXTRA_RINGTONE_TYPE,
+                    RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM
+                )
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "选择上下班提醒铃声")
+                if (cur.chimeSource == ChimeSource.SYSTEM && cur.chimeUri.isNotBlank()) {
+                    intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(cur.chimeUri))
+                }
+                startActivityForResult(intent, REQUEST_PICK_OFFWORK_CHIME)
+            } catch (error: Throwable) {
+                statusView?.text = "无法打开铃声选择器：${error.message}"
+            }
+        }
+        chimeHolder.addView(pickChime)
+
+        chimeHolder.addView(
+            addButton(chimeHolder, "试听提醒铃声") {
+                val cur = OffWorkSettingsStorage.load(this)
+                val player = chimePlayer ?: ChimePlayer(applicationContext).also { chimePlayer = it }
+                player.play(cur.chimeSource, cur.chimeUri, 0) {
+                    mainHandler.post {
+                        val problem = player.lastProblem
+                        statusView?.text = if (problem.isNullOrBlank()) {
+                            "提示音试听完成"
+                        } else {
+                            "已用内置提示音试听：$problem"
+                        }
+                    }
+                }
+            }
+        )
+
+        chimeHolder.addView(
+            addButton(chimeHolder, "恢复内置提示音") {
+                val cur = OffWorkSettingsStorage.load(this)
+                OffWorkSettingsStorage.save(
+                    this, cur.copy(chimeSource = ChimeSource.DEFAULT, chimeUri = "", chimeLabel = "")
+                )
+                chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
+                onSettingChanged()
+            }
+        )
+        offWorkDetail.addView(chimeHolder)
+
+        offWorkChimeSwitch = makeSwitch(
+            offWorkDetail, "播报前播放提示音", OffWorkSettingsStorage.load(this).chimeEnabled
+        )
+        offWorkChimeSwitch?.setOnCheckedChangeListener { _, checked ->
+            chimeHolder.visibility = if (checked) View.VISIBLE else View.GONE
+            val cur = OffWorkSettingsStorage.load(this@MainActivity)
+            OffWorkSettingsStorage.save(this@MainActivity, cur.copy(chimeEnabled = checked))
+            chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this@MainActivity).chimeDescription()
+            onSettingChanged()
+        }
+
         addLabel(offWorkDetail, "试听", 15f)
         addButton(offWorkDetail, "试听上班到点") { previewReminder(ReminderKind.ON_START) }
         addButton(offWorkDetail, "试听下班到点") { previewReminder(ReminderKind.ON_END) }
@@ -741,6 +819,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+
+        // 上下班提醒的铃声走单独分支，与定时报时的设置互不影响
+        if (requestCode == REQUEST_PICK_OFFWORK_CHIME) {
+            if (resultCode != RESULT_OK) return
+            handleOffWorkChimePicked(data)
+            return
+        }
+
         if (requestCode != REQUEST_PICK_CHIME || resultCode != RESULT_OK) return
         try {
             val uri: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
@@ -768,6 +854,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ensureAudioReadPermission()
         } catch (error: Throwable) {
             statusView?.text = "保存提示音失败：${error.message}"
+        }
+    }
+
+    /** 处理上下班提醒的铃声选择结果。 */
+    private fun handleOffWorkChimePicked(data: Intent?) {
+        try {
+            val uri: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            val cur = OffWorkSettingsStorage.load(this)
+            if (uri == null || uri == Uri.EMPTY || uri.toString().isBlank()) {
+                // 用户选了「静音」或无效项：回到内置提示音
+                OffWorkSettingsStorage.save(
+                    this, cur.copy(chimeSource = ChimeSource.DEFAULT, chimeUri = "", chimeLabel = "")
+                )
+                statusView?.text = "上下班提醒铃声已设为：内置提示音"
+            } else {
+                val label = try {
+                    RingtoneManager.getRingtone(this, uri)?.getTitle(this) ?: "系统铃声"
+                } catch (_: Throwable) {
+                    "系统铃声"
+                }
+                OffWorkSettingsStorage.save(
+                    this, cur.copy(chimeSource = ChimeSource.SYSTEM, chimeUri = uri.toString(), chimeLabel = label)
+                )
+                statusView?.text = "上下班提醒铃声已设为：$label"
+            }
+            // 只刷新铃声文字，避免重建整份时段列表（会打断正在编辑的输入框）
+            offWorkChimeStatus?.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
+            onSettingChanged()
+            // 读取系统铃声需要音频权限，缺失会导致播放回退成内置音
+            ensureAudioReadPermission()
+        } catch (error: Throwable) {
+            statusView?.text = "保存上下班提醒铃声失败：${error.message}"
         }
     }
 
@@ -1832,5 +1950,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val REQUEST_PICK_CHIME = 21
+        private const val REQUEST_PICK_OFFWORK_CHIME = 22
     }
 }

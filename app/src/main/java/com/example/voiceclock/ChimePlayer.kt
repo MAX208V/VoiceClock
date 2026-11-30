@@ -94,19 +94,33 @@ class ChimePlayer(context: Context) {
      * 必须在主线程调用。
      */
     fun play(extras: Extras, onDone: () -> Unit) {
+        play(extras.chimeSource, extras.chimeUri, extras.chimeMaxSeconds, onDone)
+    }
+
+    /**
+     * 按铃声来源直接播放。
+     *
+     * 抽成独立入口，让「上下班提醒」这类不持有完整 Extras 的调用方也能复用，
+     * 避免为了放一个提示音去构造整个报时配置。
+     */
+    fun play(
+        source: ChimeSource,
+        uri: String,
+        maxSeconds: Int,
+        onDone: () -> Unit
+    ) {
         release()
         lastProblem = null
         // 开启新会话，之前所有在途的异步回调都会失效
         val token = ++session
-        when (extras.chimeSource) {
+        when (source) {
             ChimeSource.SILENT -> onDone()
-            ChimeSource.DEFAULT -> playRaw(R.raw.time_chime, extras.chimeMaxSeconds, token, onDone)
+            ChimeSource.DEFAULT -> playRaw(R.raw.time_chime, maxSeconds, token, onDone)
             ChimeSource.SYSTEM -> {
-                val uri = extras.chimeUri
                 if (uri.isBlank()) {
-                    playRaw(R.raw.time_chime, extras.chimeMaxSeconds, token, onDone)
+                    playRaw(R.raw.time_chime, maxSeconds, token, onDone)
                 } else {
-                    playUri(uri, extras.chimeMaxSeconds, token, onDone)
+                    playUri(uri, maxSeconds, token, onDone)
                 }
             }
         }

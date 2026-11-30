@@ -137,8 +137,24 @@ data class OffWorkSettings(
     /** 上下班提醒（上班前/上班/下班前/下班）的振动模式。 */
     val vibrateMode: VibrateMode = VibrateMode.SHORT,
     /** 休息提醒（休息前/休息开始/休息结束）的振动模式，默认与上下班区分。 */
-    val breakVibrateMode: VibrateMode = VibrateMode.DOUBLE
+    val breakVibrateMode: VibrateMode = VibrateMode.DOUBLE,
+    /** 播报前是否播放提示音。关闭则直接念正文。 */
+    val chimeEnabled: Boolean = false,
+    /** 提示音来源，复用定时报时的 ChimeSource。 */
+    val chimeSource: ChimeSource = ChimeSource.DEFAULT,
+    /** 系统铃声 URI（chimeSource 为 SYSTEM 时有意义）。 */
+    val chimeUri: String = "",
+    /** 系统铃声名称，仅用于界面显示。 */
+    val chimeLabel: String = ""
 ) {
+    /** 界面显示用的提示音描述。 */
+    fun chimeDescription(): String = when {
+        !chimeEnabled -> "不播放提示音"
+        chimeSource == ChimeSource.DEFAULT -> "内置提示音"
+        chimeSource == ChimeSource.SYSTEM && chimeUri.isBlank() -> "未选择铃声"
+        chimeSource == ChimeSource.SYSTEM -> chimeLabel.ifBlank { "系统铃声" }
+        else -> "不播放提示音"
+    }
     /** 按上班时刻排序的启用段。 */
     fun activeRanges(): List<TimeRange> =
         ranges.filter { it.enabled }.sortedBy { it.startHour * 60 + it.startMinute }
@@ -304,6 +320,12 @@ object OffWorkSettingsStorage {
             devicePolicy = loadDevicePolicy(p),
             vibrate = p.getBoolean("vibrate", true),
             breakVibrateMode = loadVibrateMode(p, "breakVibrateMode", VibrateMode.DOUBLE),
+            chimeEnabled = p.getBoolean("chimeEnabled", false),
+            chimeSource = runCatching {
+                ChimeSource.valueOf(p.getString("chimeSource", ChimeSource.DEFAULT.name) ?: ChimeSource.DEFAULT.name)
+            }.getOrDefault(ChimeSource.DEFAULT),
+            chimeUri = p.getString("chimeUri", "") ?: "",
+            chimeLabel = p.getString("chimeLabel", "") ?: "",
             vibrateMode = runCatching {
                 VibrateMode.valueOf(p.getString("vibrateMode", VibrateMode.SHORT.name) ?: VibrateMode.SHORT.name)
             }.getOrDefault(VibrateMode.SHORT)
@@ -417,6 +439,10 @@ object OffWorkSettingsStorage {
             .putBoolean("vibrate", settings.vibrate)
             .putString("vibrateMode", settings.vibrateMode.name)
             .putString("breakVibrateMode", settings.breakVibrateMode.name)
+            .putBoolean("chimeEnabled", settings.chimeEnabled)
+            .putString("chimeSource", settings.chimeSource.name)
+            .putString("chimeUri", settings.chimeUri)
+            .putString("chimeLabel", settings.chimeLabel)
             .apply()
     }
 }

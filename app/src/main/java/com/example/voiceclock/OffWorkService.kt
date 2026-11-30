@@ -56,6 +56,7 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var vibrator: Vibrator? = null
+    private var chime: ChimePlayer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -147,8 +148,21 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         // 提醒很短，避免打断用户正在听的音乐
         audioFocus?.request(false)
 
-        // TTS 可能还在初始化，等 onInit 回调后再播；两边都调 maybeSpeak 保证只播一次
-        maybeSpeak()
+        // 先播提示音，播完再念正文。与定时报时保持一致的体验。
+        if (settings.chimeEnabled) {
+            val player = chime ?: ChimePlayer(applicationContext).also { chime = it }
+            player.play(settings.chimeSource, settings.chimeUri, 0) {
+                handler.post {
+                    if (stopped) return@post
+                    player.lastProblem?.let { Log.w(TAG, "提示音回退：$it") }
+                    // TTS 可能还在初始化，等 onInit 回调后再播；两边都调 maybeSpeak 保证只播一次
+                    maybeSpeak()
+                }
+            }
+        } else {
+            // 不播放提示音，直接念正文
+            maybeSpeak()
+        }
         return START_NOT_STICKY
     }
 
@@ -371,6 +385,12 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
             // 忽略
         }
         tts = null
+        try {
+            chime?.release()
+        } catch (_: Throwable) {
+            // 忽略
+        }
+        chime = null
         try {
             audioFocus?.release()
         } catch (_: Throwable) {

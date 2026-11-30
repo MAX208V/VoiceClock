@@ -536,6 +536,40 @@ class OffWorkSettingsTest {
         assertFalse("仅耳机模式：扬声器下也不振动", speakerOnly.vibrate)
     }
 
+    // ---------- 提醒铃声 ----------
+
+    @Test fun chimeIsOffByDefault() {
+        val settings = OffWorkSettings()
+        assertFalse("默认不播放提示音，避免突然多一声打扰", settings.chimeEnabled)
+        assertEquals(ChimeSource.DEFAULT, settings.chimeSource)
+    }
+
+    @Test fun chimeDescriptionReflectsState() {
+        assertEquals("不播放提示音", OffWorkSettings(chimeEnabled = false).chimeDescription())
+        assertEquals(
+            "内置提示音",
+            OffWorkSettings(chimeEnabled = true, chimeSource = ChimeSource.DEFAULT).chimeDescription()
+        )
+        assertEquals(
+            "未选择铃声",
+            OffWorkSettings(chimeEnabled = true, chimeSource = ChimeSource.SYSTEM, chimeUri = "").chimeDescription()
+        )
+        assertEquals(
+            "我的铃声",
+            OffWorkSettings(
+                chimeEnabled = true, chimeSource = ChimeSource.SYSTEM,
+                chimeUri = "content://x", chimeLabel = "我的铃声"
+            ).chimeDescription()
+        )
+    }
+
+    @Test fun systemChimeWithoutLabelFallsBack() {
+        val described = OffWorkSettings(
+            chimeEnabled = true, chimeSource = ChimeSource.SYSTEM, chimeUri = "content://x", chimeLabel = ""
+        ).chimeDescription()
+        assertEquals("系统铃声", described)
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

@@ -454,33 +454,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         chimeHolder.addView(pickChime)
 
-        chimeHolder.addView(
-            addButton(chimeHolder, "试听提醒铃声") {
-                val cur = OffWorkSettingsStorage.load(this)
-                val player = chimePlayer ?: ChimePlayer(applicationContext).also { chimePlayer = it }
-                player.play(cur.chimeSource, cur.chimeUri, 0) {
-                    mainHandler.post {
-                        val problem = player.lastProblem
-                        statusView?.text = if (problem.isNullOrBlank()) {
-                            "提示音试听完成"
-                        } else {
-                            "已用内置提示音试听：$problem"
-                        }
+        // 注意：addButton 内部已经 parent.addView(button)，
+        // 外面不能再 addView 一次，否则会抛「child already has a parent」。
+        addButton(chimeHolder, "试听提醒铃声") {
+            val cur = OffWorkSettingsStorage.load(this)
+            val player = chimePlayer ?: ChimePlayer(applicationContext).also { chimePlayer = it }
+            player.play(cur.chimeSource, cur.chimeUri, 0) {
+                mainHandler.post {
+                    val problem = player.lastProblem
+                    statusView?.text = if (problem.isNullOrBlank()) {
+                        "提示音试听完成"
+                    } else {
+                        "已用内置提示音试听：$problem"
                     }
                 }
             }
-        )
+        }
 
-        chimeHolder.addView(
-            addButton(chimeHolder, "恢复内置提示音") {
-                val cur = OffWorkSettingsStorage.load(this)
-                OffWorkSettingsStorage.save(
-                    this, cur.copy(chimeSource = ChimeSource.DEFAULT, chimeUri = "", chimeLabel = "")
-                )
-                chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
-                onSettingChanged()
-            }
-        )
+        addButton(chimeHolder, "恢复内置提示音") {
+            val cur = OffWorkSettingsStorage.load(this)
+            OffWorkSettingsStorage.save(
+                this, cur.copy(chimeSource = ChimeSource.DEFAULT, chimeUri = "", chimeLabel = "")
+            )
+            chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
+            onSettingChanged()
+        }
         offWorkDetail.addView(chimeHolder)
 
         offWorkChimeSwitch = makeSwitch(

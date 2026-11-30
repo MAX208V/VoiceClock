@@ -48,6 +48,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Static check - no duplicate addView of self-adding factory
+        run: |
+          # addButton / makeSwitch 内部已经调用 parent.addView(...)，
+          # 外面再包一层 addView 会在运行时抛
+          # "The specified child already has a parent"，导致界面初始化失败。
+          if grep -nE '\.addView\(\s*(addButton|makeSwitch)\(' app/src/main/java/com/example/voiceclock/MainActivity.kt; then
+            echo "检测到重复 addView：addButton/makeSwitch 内部已自行添加，外层不能再 addView"
+            exit 1
+          fi
+          echo "无重复 addView ✅"
+
       # 根据日志中的真实内容判定，避免 continue-on-error 掩盖失败
       - name: Verify build and tests really passed
         id: verify

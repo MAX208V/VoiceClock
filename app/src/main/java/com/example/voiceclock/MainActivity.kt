@@ -1299,21 +1299,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return try {
             val manager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
             val devices = manager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
-            val names = devices.mapNotNull { device ->
-                when (device.type) {
-                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "有线耳机（带麦）"
-                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "有线耳机"
-                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "蓝牙音频"
-                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "蓝牙通话"
-                    android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB 耳机"
-                    android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "手机扬声器"
-                    android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "听筒"
-                    else -> null
-                }
-            }.distinct()
-            val headset = names.any { it.contains("耳机") || it.contains("蓝牙") }
-            val head = if (headset) "当前已连接耳机/蓝牙，会正常播报" else "当前未连接耳机，走手机扬声器"
-            "当前输出：" + (if (names.isEmpty()) "未知" else names.joinToString("、")) + "\n" + head
+
+            // 判定规则必须与 OffWorkService.isHeadsetConnected 保持一致，
+            // 否则界面显示「走扬声器」但实际却播报，用户会困惑。
+            val wired = devices.any {
+                it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+            val a2dpOn = try {
+                @Suppress("DEPRECATION")
+                manager.isBluetoothA2dpOn
+            } catch (_: Throwable) {
+                false
+            }
+            val hasSpeaker = devices.any {
+                it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            }
+            val headset = wired || a2dpOn || !hasSpeaker
+
+            val actual = when {
+                wired -> "有线耳机"
+                a2dpOn -> "蓝牙音频（活动路由）"
+                hasSpeaker -> "手机扬声器"
+                else -> "未知设备"
+            }
+            val effect = when (OffWorkSettingsStorage.load(this).devicePolicy) {
+                DevicePolicy.ALWAYS -> "会播报"
+                DevicePolicy.HEADSET_ONLY ->
+                    if (headset) "会播报" else "静默（不播报也不振动）"
+                DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE ->
+                    if (headset) "会播报" else "只振动，不播报"
+            }
+            "当前输出：$actual\n按当前策略：$effect"
         } catch (error: Throwable) {
             "当前输出：无法读取（${error.message}）"
         }

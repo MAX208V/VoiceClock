@@ -242,25 +242,78 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** 是否连接了有线耳机或蓝牙音频设备。 */
+    /**
+     * 当前**实际**是否有耳机/蓝牙在出声。
+     *
+     * 注意不能只看 GET_DEVICES_OUTPUTS 里是否存在蓝牙设备：
+     * 只要系统里存在已配对的 A2DP 设备（例如已关机但仍在列表中的耳机、
+     * 车机、手表），该接口也会把它列出来，导致明明在用扬声器却判定为「有耳机」，
+     * 于是「仅扬声器只振动」模式失效、仍然出声。
+     *
+     * 因此改为读取系统**当前生效的输出路由**（系统已为我们选好的设备），
+     * 只有当真正播放到耳机类设备时才算「有耳机」。
+     */
+    /**
+     * 当前媒体输出是否真的走耳机/蓝牙。
+     *
+     * 关键点：不能只看 GET_DEVICES_OUTPUTS 里「有没有」蓝牙设备。
+     * 系统只要存在已配对的 A2DP 设备（已关机但仍在配对列表、
+     * 车机、手表等），该接口就会把它列出来，于是误判成「有耳机」，
+     * 导致「仅扬声器只振动」模式失效、仍然出声。
+     *
+     * 正确做法：以系统**当前实际选中的媒体输出**为准。
+     * - 有线耳机：插入即路由，直接采信
+     * - 蓝牙：只有它确实是当前活动路由时才算（用 isBluetoothA2dpOn 判定）
+     */
     private fun isHeadsetConnected(): Boolean {
         val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
         return try {
-            manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
-                when (device.type) {
-                    AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                    AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                    AudioDeviceInfo.TYPE_USB_HEADSET -> true
-                    else -> false
-                }
+            val devices = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+
+            // 有线耳机：即插即用，直接算
+            if (devices.any { isWiredType(it.type) }) {
+                Log.i(TAG, "检测到有线耳机")
+                return true
             }
+
+            // 蓝牙：必须确实是当前活动的音频路由，而不是仅仅「已配对」
+            val a2dpOn = try {
+                @Suppress("DEPRECATION")
+                manager.isBluetoothA2dpOn
+            } catch (_: Throwable) {
+                false
+            }
+            if (a2dpOn) {
+                Log.i(TAG, "蓝牙 A2DP 处于活动路由")
+                return true
+            }
+
+            // 兜底：若系统中根本没有扬声器（极少数设备），则按耳机处理
+            val hasSpeaker = devices.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            if (!hasSpeaker) {
+                Log.i(TAG, "无内置扬声器，按耳机处理")
+                return true
+            }
+
+            Log.i(TAG, "当前走扬声器（未插入耳机、蓝牙非活动路由）")
+            false
         } catch (error: Throwable) {
             Log.w(TAG, "检测耳机失败", error)
             false
         }
     }
+
+    /** 是否为耳机类输出设备。 */
+    private fun isHeadsetType(type: Int): Boolean = type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+        type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+        type == AudioDeviceInfo.TYPE_USB_HEADSET
+
+    /** 是否为有线耳机（插入即生效，不受蓝牙伪连接影响）。 */
+    private fun isWiredType(type: Int): Boolean = type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+        type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+        type == AudioDeviceInfo.TYPE_USB_HEADSET
 
     private fun obtainVibrator(): Vibrator? = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

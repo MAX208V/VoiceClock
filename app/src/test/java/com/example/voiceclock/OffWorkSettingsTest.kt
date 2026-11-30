@@ -506,6 +506,36 @@ class OffWorkSettingsTest {
         )
     }
 
+    // ---------- 「仅扬声器只振动」必须真的不出声 ----------
+
+    @Test fun headsetSpeakElseVibrateIsSilentOnSpeaker() {
+        // 这是用户实际报告的场景：无耳机时不能播报，只能振动
+        val settings = OffWorkSettings(
+            devicePolicy = DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE,
+            vibrate = true
+        )
+        val speakerOnly = settings.decideOutput(headset = false)
+        assertFalse("扬声器下绝不能播报", speakerOnly.speak)
+        assertTrue("扬声器下应振动", speakerOnly.vibrate)
+    }
+
+    @Test fun headsetSpeakElseVibrateSpeaksOnHeadset() {
+        val settings = OffWorkSettings(
+            devicePolicy = DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE,
+            vibrate = true
+        )
+        val onHeadset = settings.decideOutput(headset = true)
+        assertTrue(onHeadset.speak)
+        assertTrue(onHeadset.vibrate)
+    }
+
+    @Test fun headsetOnlyIsSilentIncludingVibrationOnSpeaker() {
+        val settings = OffWorkSettings(devicePolicy = DevicePolicy.HEADSET_ONLY, vibrate = true)
+        val speakerOnly = settings.decideOutput(headset = false)
+        assertFalse("仅耳机模式：扬声器下不播报", speakerOnly.speak)
+        assertFalse("仅耳机模式：扬声器下也不振动", speakerOnly.vibrate)
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

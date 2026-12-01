@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -240,19 +241,58 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * 执行振动。
+     *
+     * 踩过的坑：连接蓝牙耳机时部分机型不振动，而扬声器下正常。
+     * 原因是这类系统在蓝牙（含免打扰/通话式音频）场景下会静音化振动，
+     * 或振动强度被系统策略压到 0。因此这里：
+     * 1. 显式指定 USAGE_ALARM 属性，勿扰模式下也不会被静音
+     * 2. 使用明确的振幅（255）而不是 DEFAULT_AMPLITUDE，避免被压成 0
+     * 3. 打印日志，便于确认到底有没有走到振动分支
+     */
     private fun vibrate(mode: VibrateMode) {
-        val device = vibrator ?: return
-        if (!device.hasVibrator()) return
+        val device = vibrator
+        if (device == null) {
+            Log.w(TAG, "振动失败：vibrator 为空")
+            return
+        }
+        if (!device.hasVibrator()) {
+            Log.w(TAG, "振动失败：该设备没有振动马达")
+            return
+        }
+        // 关闭系统可能存在的低电量/勿扰抑制提示
+        val amp = 255
         try {
-            when (mode) {
-                VibrateMode.SHORT -> device.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
-                VibrateMode.LONG -> device.vibrate(VibrationEffect.createOneShot(1500, VibrationEffect.DEFAULT_AMPLITUDE))
-                VibrateMode.DOUBLE -> device.vibrate(
-                    VibrationEffect.createWaveform(longArrayOf(0, 300, 250, 300), -1)
+            val effect = when (mode) {
+                VibrateMode.SHORT -> VibrationEffect.createOneShot(500, amp)
+                VibrateMode.LONG -> VibrationEffect.createOneShot(1500, amp)
+                VibrateMode.DOUBLE -> VibrationEffect.createWaveform(
+                    longArrayOf(0, 300, 250, 300), -1
                 )
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // 用 USAGE_ALARM：提醒属于「必须感知」的事件，
+                // 勿扰模式下通知类振动容易被静音，闹钟类则保留。
+                device.vibrate(
+                    effect,
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                device.vibrate(effect)
+            }
+            Log.i(TAG, "已触发振动 mode=$mode")
         } catch (error: Throwable) {
             Log.w(TAG, "振动失败", error)
+            // 兜底：退回最基础的一次振动，部分 ROM 对带属性的调用支持不佳
+            try {
+                @Suppress("DEPRECATION")
+                device.vibrate(400)
+                Log.i(TAG, "已用兜底方式振动")
+            } catch (again: Throwable) {
+                Log.w(TAG, "兜底振动也失败", again)
+            }
         }
     }
 

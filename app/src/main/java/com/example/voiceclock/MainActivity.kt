@@ -494,7 +494,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             save = { state ->
                 val cur = Settings.extras(this)
-                val source = if (!state.enabled) ChimeSource.SILENT else state.source
+                // 打开开关时若来源仍是 SILENT，回退成内置提示音，
+                // 否则会出现「开关打开了却依然静音」的死锁状态。
+                val source = Extras.resolveChimeSource(state.enabled, state.source)
                 Settings.saveExtras(
                     this,
                     cur.copy(chimeSource = source, chimeUri = state.uri, chimeLabel = state.label)

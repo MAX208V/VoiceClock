@@ -570,6 +570,24 @@ class OffWorkSettingsTest {
         assertEquals("系统铃声", described)
     }
 
+    // ---------- 铃声开关映射（防止静音死锁） ----------
+
+    @Test fun resolveChimeSourceDisablesToSilent() {
+        assertEquals(ChimeSource.SILENT, Extras.resolveChimeSource(false, ChimeSource.DEFAULT))
+        assertEquals(ChimeSource.SILENT, Extras.resolveChimeSource(false, ChimeSource.SYSTEM))
+    }
+
+    @Test fun resolveChimeSourceRecoversFromSilent() {
+        // 关掉再打开时若来源还是 SILENT，必须回到内置提示音，
+        // 否则开关打开了却依然静音（曾经的真实缺陷）
+        assertEquals(ChimeSource.DEFAULT, Extras.resolveChimeSource(true, ChimeSource.SILENT))
+    }
+
+    @Test fun resolveChimeSourceKeepsCurrentWhenEnabled() {
+        assertEquals(ChimeSource.DEFAULT, Extras.resolveChimeSource(true, ChimeSource.DEFAULT))
+        assertEquals(ChimeSource.SYSTEM, Extras.resolveChimeSource(true, ChimeSource.SYSTEM))
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

@@ -63,7 +63,19 @@ data class Extras(
         get() = weatherEnabled && (speakWeatherText || speakTemperature || speakApparent || speakPrecipitation)
 
     companion object {
-        /** 提示音可选时长���秒）：0 = 完整。 */
+        /**
+         * 由「开关 + 当前来源」推导要保存的铃声来源。
+         *
+         * 打开开关时若来源仍是 SILENT，必须回退成内置提示音，
+         * 否则会出现「开关打开了却依然静音」的死锁。
+         */
+        fun resolveChimeSource(enabled: Boolean, current: ChimeSource): ChimeSource = when {
+            !enabled -> ChimeSource.SILENT
+            current == ChimeSource.SILENT -> ChimeSource.DEFAULT
+            else -> current
+        }
+
+        /** 提示音可选时长（秒）：0 = 完整。 */
         val CHIME_SECONDS = listOf(0, 5, 3, 2, 1)
 
         fun chimeSecondsLabel(seconds: Int): String =

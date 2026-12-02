@@ -58,8 +58,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var offWorkVibrateSwitch: Switch? = null
     private var offWorkVibrateModeSpinner: Spinner? = null
     private var offWorkBreakVibrateModeSpinner: Spinner? = null
-    private var offWorkChimeSwitch: Switch? = null
     private var offWorkChimeStatus: TextView? = null
+    private var offWorkPreviewSpinner: Spinner? = null
     private var offWorkRangeContainer: LinearLayout? = null
     private var offWorkDetailContainer: LinearLayout? = null
     private val offWorkDayChecks = ArrayList<CheckBox>()
@@ -77,7 +77,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var autoLocateSwitch: Switch? = null
     private var duckSwitch: Switch? = null
     private var cityInput: EditText? = null
-    private var chimeButton: Button? = null
     private var waveformView: WaveformView? = null
     private var chimeLengthHint: TextView? = null
     private var toggleButton: Button? = null
@@ -419,84 +418,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         offWorkDetail.addView(offWorkBreakVibrateModeSpinner)
 
         // ---- 提醒铃声 ----
-        addLabel(offWorkDetail, "提醒铃声", 15f)
-        val chimeStatus = TextView(this)
-        chimeStatus.textSize = 12f
-        chimeStatus.setPadding(0, dp(2), 0, dp(4))
-        chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
-        offWorkChimeStatus = chimeStatus
-        offWorkDetail.addView(chimeStatus)
-
-        val chimeHolder = LinearLayout(this)
-        chimeHolder.orientation = LinearLayout.VERTICAL
-        chimeHolder.visibility = if (OffWorkSettingsStorage.load(this).chimeEnabled) View.VISIBLE else View.GONE
-
-        val pickChime = Button(this)
-        pickChime.text = "选择铃声（系统铃声 / 内置）"
-        pickChime.setOnClickListener {
-            try {
+        // 与报时页共用同一套铃声组件，两处只是绑定的配置不同
+        val offWorkChime = buildChimeSection(
+            parent = offWorkDetail,
+            load = {
                 val cur = OffWorkSettingsStorage.load(this)
-                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                intent.putExtra(
-                    RingtoneManager.EXTRA_RINGTONE_TYPE,
-                    RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM
+                ChimeSectionState(cur.chimeEnabled, cur.chimeSource, cur.chimeUri, cur.chimeLabel)
+            },
+            save = { state ->
+                val cur = OffWorkSettingsStorage.load(this)
+                OffWorkSettingsStorage.save(
+                    this,
+                    cur.copy(
+                        chimeEnabled = state.enabled,
+                        chimeSource = state.source,
+                        chimeUri = state.uri,
+                        chimeLabel = state.label
+                    )
                 )
-                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "选择上下班提醒铃声")
-                if (cur.chimeSource == ChimeSource.SYSTEM && cur.chimeUri.isNotBlank()) {
-                    intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(cur.chimeUri))
-                }
-                startActivityForResult(intent, REQUEST_PICK_OFFWORK_CHIME)
-            } catch (error: Throwable) {
-                statusView?.text = "无法打开铃声选择器：${error.message}"
-            }
-        }
-        chimeHolder.addView(pickChime)
-
-        // 注意：addButton 内部已经 parent.addView(button)，
-        // 外面不能再 addView 一次，否则会抛「child already has a parent」。
-        addButton(chimeHolder, "试听提醒铃声") {
-            val cur = OffWorkSettingsStorage.load(this)
-            val player = chimePlayer ?: ChimePlayer(applicationContext).also { chimePlayer = it }
-            player.play(cur.chimeSource, cur.chimeUri, 0) {
-                mainHandler.post {
-                    val problem = player.lastProblem
-                    statusView?.text = if (problem.isNullOrBlank()) {
-                        "提示音试听完成"
-                    } else {
-                        "已用内置提示音试听：$problem"
-                    }
-                }
-            }
-        }
-
-        addButton(chimeHolder, "恢复内置提示音") {
-            val cur = OffWorkSettingsStorage.load(this)
-            OffWorkSettingsStorage.save(
-                this, cur.copy(chimeSource = ChimeSource.DEFAULT, chimeUri = "", chimeLabel = "")
-            )
-            chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
-            onSettingChanged()
-        }
-        offWorkDetail.addView(chimeHolder)
-
-        offWorkChimeSwitch = makeSwitch(
-            offWorkDetail, "播报前播放提示音", OffWorkSettingsStorage.load(this).chimeEnabled
+                onSettingChanged()
+            },
+            title = "提醒铃声",
+            switchText = "播报前播放提示音",
+            pickerTitle = "选择上下班提醒铃声",
+            requestCode = REQUEST_PICK_OFFWORK_CHIME
         )
-        offWorkChimeSwitch?.setOnCheckedChangeListener { _, checked ->
-            chimeHolder.visibility = if (checked) View.VISIBLE else View.GONE
-            val cur = OffWorkSettingsStorage.load(this@MainActivity)
-            OffWorkSettingsStorage.save(this@MainActivity, cur.copy(chimeEnabled = checked))
-            chimeStatus.text = "当前：" + OffWorkSettingsStorage.load(this@MainActivity).chimeDescription()
-            onSettingChanged()
-        }
+        offWorkChimeStatus = offWorkChime.statusView
 
-        addLabel(offWorkDetail, "试听", 15f)
-        addButton(offWorkDetail, "试听上班到点") { previewReminder(ReminderKind.ON_START) }
-        addButton(offWorkDetail, "试听下班到点") { previewReminder(ReminderKind.ON_END) }
-        addButton(offWorkDetail, "试听休息开始") { previewReminder(ReminderKind.BREAK_START) }
-        addButton(offWorkDetail, "试听休息结束") { previewReminder(ReminderKind.BREAK_END) }
+        // 试听：合并为一个按钮 + 类型选择，避免四个按钮占满一屏
+        addLabel(offWorkDetail, "试听提醒", 15f)
+        val previewKinds = listOf(
+            ReminderKind.ON_START to "上班到点",
+            ReminderKind.ON_END to "下班到点",
+            ReminderKind.BREAK_START to "休息开始",
+            ReminderKind.BREAK_END to "休息结束"
+        )
+        val previewSpinner = Spinner(this)
+        previewSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            previewKinds.map { it.second }
+        )
+        offWorkPreviewSpinner = previewSpinner
+        offWorkDetail.addView(previewSpinner)
+        addButton(offWorkDetail, "试听所选提醒") {
+            val index = previewSpinner.selectedItemPosition
+            val kind = previewKinds.getOrNull(index)?.first ?: ReminderKind.ON_END
+            previewReminder(kind)
+        }
 
         // 首次渲染时段列表
         rebuildOffWorkRanges()
@@ -510,10 +479,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         duckSwitch?.setOnCheckedChangeListener { _, _ -> onSettingChanged() }
         root.addView(duckSwitch)
 
-        chimeButton = Button(this)
-        chimeButton?.text = chimeButtonText(extras)
-        chimeButton?.setOnClickListener { chooseChime() }
-        root.addView(chimeButton)
+        // 铃声：与上下班提醒共用同一套组件
+        // 报时侧用 chimeSource 是否为 SILENT 表示「不播提示音」
+        val clockChime = buildChimeSection(
+            parent = root,
+            load = {
+                val cur = Settings.extras(this)
+                ChimeSectionState(
+                    enabled = cur.chimeSource != ChimeSource.SILENT,
+                    source = cur.chimeSource,
+                    uri = cur.chimeUri,
+                    label = cur.chimeLabel
+                )
+            },
+            save = { state ->
+                val cur = Settings.extras(this)
+                val source = if (!state.enabled) ChimeSource.SILENT else state.source
+                Settings.saveExtras(
+                    this,
+                    cur.copy(chimeSource = source, chimeUri = state.uri, chimeLabel = state.label)
+                )
+                refreshWaveform()
+                notifyServiceReload()
+            },
+            title = "提示音",
+            switchText = "播报前播放提示音",
+            pickerTitle = "选择播报提示音",
+            requestCode = REQUEST_PICK_CHIME
+        )
 
         // 提示音波形：点击/拖动选择播放时长
         addLabel(root, "提示音播放长度（点击或拖动波形选择）", 15f)
@@ -536,27 +529,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addButton(root, "试听提示音") { playChimePreview() }
 
-        addButton(root, "不播提示音") {
-            val current = Settings.extras(this)
-            Settings.saveExtras(
-                this,
-                current.copy(chimeSource = ChimeSource.SILENT, chimeUri = "", chimeLabel = "")
-            )
-            chimeButton?.text = chimeButtonText(Settings.extras(this))
-            refreshWaveform()
-            notifyServiceReload()
-        }
-
-        addButton(root, "恢复内置提示音") {
-            val current = Settings.extras(this)
-            Settings.saveExtras(
-                this,
-                current.copy(chimeSource = ChimeSource.DEFAULT, chimeUri = "", chimeLabel = "")
-            )
-            chimeButton?.text = chimeButtonText(Settings.extras(this))
-            refreshWaveform()
-            notifyServiceReload()
-        }
 
         suppressAutoSave = false
         addLabel(root, "播报会自动跟随耳机、蓝牙音箱等当前输出设备。", 14f)
@@ -713,12 +685,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         refreshPreview()
     }
 
-    private fun chimeButtonText(extras: Extras): String = when (extras.chimeSource) {
-        ChimeSource.DEFAULT -> "提示音：内置三声滴（点击选择系统铃声）"
-        ChimeSource.SILENT -> "提示音：不播放（点击选择系统铃声）"
-        ChimeSource.SYSTEM -> "提示音：${extras.chimeLabel.ifBlank { "系统铃声" }}（点击更换）"
-    }
-
     /** 根据当前提示音设置刷新波形图，并同步截断标记。 */
     private fun refreshWaveform() {
         val view = waveformView ?: return
@@ -794,27 +760,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** 调用系统铃声选择器。 */
-    private fun chooseChime() {
-        try {
-            val current = Settings.extras(this)
-            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-            intent.putExtra(
-                RingtoneManager.EXTRA_RINGTONE_TYPE,
-                RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_RINGTONE
-            )
-            intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-            intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "选择播报提示音")
-            if (current.chimeSource == ChimeSource.SYSTEM && current.chimeUri.isNotBlank()) {
-                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(current.chimeUri))
-            }
-            startActivityForResult(intent, REQUEST_PICK_CHIME)
-        } catch (error: Throwable) {
-            statusView?.text = "无法打开铃声选择器：${error.message}"
-        }
-    }
-
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
@@ -844,7 +789,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 this,
                 current.copy(chimeSource = ChimeSource.SYSTEM, chimeUri = uri.toString(), chimeLabel = label)
             )
-            chimeButton?.text = chimeButtonText(Settings.extras(this))
             refreshWaveform()
             notifyServiceReload()
             statusView?.text = "提示音已设为：$label"
@@ -879,6 +823,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             // 只刷新铃声文字，避免重建整份时段列表（会打断正在编辑的输入框）
             offWorkChimeStatus?.text = "当前：" + OffWorkSettingsStorage.load(this).chimeDescription()
+            // 铃声变了要重排闹钟，让下次提醒用新铃声
             onSettingChanged()
             // 读取系统铃声需要音频权限，缺失会导致播放回退成内置音
             ensureAudioReadPermission()
@@ -1326,6 +1271,117 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(divider)
 
         return card
+    }
+
+    /** 通用铃声区块的状态快照（两处铃声设置共用的数据结构）。 */
+    data class ChimeSectionState(
+        val enabled: Boolean,
+        val source: ChimeSource,
+        val uri: String,
+        val label: String
+    )
+
+    /** 通用铃声区块构建结果，供调用方后续刷新状态文字。 */
+    class ChimeSectionView(
+        val root: LinearLayout,
+        val statusView: TextView,
+        val switch: Switch
+    )
+
+    /**
+     * 构建一套通用的「铃声」设置区块。
+     *
+     * 报时页与上下班提醒页此前各自实现了一份几乎相同的逻辑，
+     * 现在统一到这里，两处只需要提供「怎么读」和「怎么写」。
+     */
+    private fun buildChimeSection(
+        parent: LinearLayout,
+        load: () -> ChimeSectionState,
+        save: (ChimeSectionState) -> Unit,
+        title: String,
+        switchText: String,
+        pickerTitle: String,
+        requestCode: Int
+    ): ChimeSectionView {
+        addLabel(parent, title, 15f)
+
+        val status = TextView(this)
+        status.textSize = 12f
+        status.setPadding(0, dp(2), 0, dp(4))
+        parent.addView(status)
+
+        val detail = LinearLayout(this)
+        detail.orientation = LinearLayout.VERTICAL
+        parent.addView(detail)
+
+        fun describe(state: ChimeSectionState): String = when {
+            !state.enabled -> "不播放提示音"
+            state.source == ChimeSource.DEFAULT -> "内置提示音"
+            state.source == ChimeSource.SYSTEM && state.uri.isBlank() -> "未选择铃声"
+            state.source == ChimeSource.SYSTEM -> state.label.ifBlank { "系统铃声" }
+            else -> "不播放提示音"
+        }
+
+        fun refresh() {
+            val state = load()
+            status.text = "当前：" + describe(state)
+            detail.visibility = if (state.enabled) View.VISIBLE else View.GONE
+        }
+
+        val pick = Button(this)
+        pick.text = "选择铃声"
+        pick.setOnClickListener {
+            try {
+                val state = load()
+                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                intent.putExtra(
+                    RingtoneManager.EXTRA_RINGTONE_TYPE,
+                    RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM
+                )
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
+                if (state.source == ChimeSource.SYSTEM && state.uri.isNotBlank()) {
+                    intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(state.uri))
+                }
+                startActivityForResult(intent, requestCode)
+            } catch (error: Throwable) {
+                statusView?.text = "无法打开铃声选择器：${error.message}"
+            }
+        }
+        detail.addView(pick)
+
+        // 注意：addButton 内部已经 parent.addView(button)，外层不能再包 addView
+        addButton(detail, "试听铃声") {
+            val state = load()
+            val player = chimePlayer ?: ChimePlayer(applicationContext).also { chimePlayer = it }
+            player.play(state.source, state.uri, 0) {
+                mainHandler.post {
+                    val problem = player.lastProblem
+                    statusView?.text = if (problem.isNullOrBlank()) {
+                        "铃声试听完成"
+                    } else {
+                        "已用内置提示音试听：$problem"
+                    }
+                }
+            }
+        }
+
+        addButton(detail, "恢复内置提示音") {
+            val state = load()
+            save(state.copy(source = ChimeSource.DEFAULT, uri = "", label = ""))
+            refresh()
+        }
+
+        val toggle = makeSwitch(parent, switchText, load().enabled)
+        toggle.setOnCheckedChangeListener { _, checked ->
+            val state = load()
+            save(state.copy(enabled = checked))
+            refresh()
+        }
+
+        refresh()
+        return ChimeSectionView(detail, status, toggle)
     }
 
     /**

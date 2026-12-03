@@ -16,6 +16,12 @@ const val MAX_ADVANCE_MINUTES = 180
 const val GRACE_SECONDS = 90L
 
 /**
+ * 提前类提醒（上班前/下班前/休息前）允许的最大迟到秒数。
+ * 超过则不再补发，否则会出现「说还有 N 分钟，实际只剩 1 分钟」的错报。
+ */
+const val ADVANCE_LATE_TOLERANCE_SECONDS = 15L
+
+/**
  * 播放设备策略：决定不同输出设备下「是否出声、是否振动」。
  *
  * 振动开关仍独立生效，这里只控制「要不要发声」。
@@ -54,6 +60,9 @@ enum class ReminderKind {
     BREAK_END,
     /** 休息前 N 分钟。 */
     BEFORE_BREAK;
+
+    /** 是否为「提前 N 分钟」类提醒（这类一旦迟到就应跳过）。 */
+    fun isAdvanceKind(): Boolean = this == BEFORE_START || this == BEFORE_END || this == BEFORE_BREAK
 
     /** 播报正文。 */
     fun text(minutes: Int): String = when (this) {
@@ -300,10 +309,18 @@ data class OffWorkSettings(
         kind: ReminderKind,
         minutes: Int = 0
     ) {
-        // 宽限窗口：刚过去一小会儿的提醒仍然保留。
-        // 否则用户在提醒前几秒进出设置页（会触发重排）时，
-        // 这条提醒会被当成「过期」丢弃，表现为整次漏播或延后触发。
         if (at.isBefore(now.minusSeconds(GRACE_SECONDS))) return
+
+        // 关键：提前提醒一旦「迟到」就失去意义。
+        // 例如休息 12:00、提前 3 分钟，本该 11:57 响；
+        // 若因重排或系统推迟到 11:59 才触发，再念「还有 3 分钟休息」
+        // 就与实际只剩 1 分钟相矛盾 —— 用户看到的就是「刚提醒就到休息」。
+        // 因此提前类提醒只允许在「原定时刻附近」的极小窗口内补发，
+        // 超过就跳过，避免播报内容与事实不符。
+        if (kind.isAdvanceKind()) {
+            val lateSeconds = java.time.Duration.between(at, now).seconds
+            if (lateSeconds > ADVANCE_LATE_TOLERANCE_SECONDS) return
+        }
         out.add(Reminder(at, kind, minutes))
     }
 }

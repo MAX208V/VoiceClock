@@ -632,6 +632,58 @@ class OffWorkSettingsTest {
         assertEquals(90L, GRACE_SECONDS)
     }
 
+    // ---------- 休息前提醒：迟到必须跳过，不能错报 ----------
+
+    @Test fun beforeBreakOnTimeWithCustomBreak() {
+        // 自定义休息 12:00-13:30，提前 3 分钟 → 应正好 11:57
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(
+                TimeRange(9, 0, 12, 0,
+                    remindBeforeBreak = true, advanceBreakMinutes = 3,
+                    breakStartMinuteOfDay = 12 * 60, breakEndMinuteOfDay = 13 * 60 + 30)
+            ),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val before = settings.upcomingReminders(date("2026-12-03T11:50:00"), days = 0)
+            .first { it.kind == ReminderKind.BEFORE_BREAK }
+        assertEquals(11, before.at.hour)
+        assertEquals(57, before.at.minute)
+        assertEquals(3, before.minutes)
+    }
+
+    @Test fun beforeBreakDroppedWhenLate() {
+        // 到了 11:58 才重排：11:57 那条已迟到 1 分钟，
+        // 再播「还有 3 分钟休息」与事实不符，必须丢弃
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(
+                TimeRange(9, 0, 12, 0,
+                    remindBeforeBreak = true, advanceBreakMinutes = 3,
+                    breakStartMinuteOfDay = 12 * 60, breakEndMinuteOfDay = 13 * 60 + 30)
+            ),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val kinds = settings.upcomingReminders(date("2026-12-03T11:58:00"), days = 0).map { it.kind }
+        assertFalse("迟到的休息前提醒应被跳过", kinds.contains(ReminderKind.BEFORE_BREAK))
+        assertTrue("休息开始提醒不受影响", kinds.contains(ReminderKind.BREAK_START))
+    }
+
+    @Test fun advanceKindClassification() {
+        assertTrue(ReminderKind.BEFORE_BREAK.isAdvanceKind())
+        assertTrue(ReminderKind.BEFORE_START.isAdvanceKind())
+        assertTrue(ReminderKind.BEFORE_END.isAdvanceKind())
+        // 到点类提醒迟到仍要播，不受限制
+        assertFalse(ReminderKind.BREAK_START.isAdvanceKind())
+        assertFalse(ReminderKind.ON_START.isAdvanceKind())
+        assertFalse(ReminderKind.ON_END.isAdvanceKind())
+        assertFalse(ReminderKind.BREAK_END.isAdvanceKind())
+    }
+
+    @Test fun lateToleranceIsSmall() {
+        assertTrue("迟到容差必须很小，否则会错报剩余分钟", ADVANCE_LATE_TOLERANCE_SECONDS <= 30L)
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

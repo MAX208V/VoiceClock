@@ -604,16 +604,29 @@ class OffWorkSettingsTest {
         assertEquals(3, before.minutes)
     }
 
-    @Test fun justExpiredReminderIsKeptWithinGrace() {
-        // 12:47 的提醒，在 12:47:30 重排时不应被丢弃（否则整次漏播）
+    @Test fun advanceReminderKeptWhenOnlySlightlyLate() {
+        // 12:47 的提醒，在 12:47:05 重排（迟到 5 秒）仍应保留：
+        // 系统时钟抖动、重排延迟都在容差内，不能因此漏播
         val settings = OffWorkSettings(
             enabled = true,
             ranges = listOf(TimeRange(9, 0, 12, 50, advanceEndMinutes = 3, remindBeforeEnd = true)),
             weekdays = setOf(1, 2, 3, 4, 5)
         )
-        val stillThere = settings.upcomingReminders(date("2026-12-03T12:47:30"), days = 0)
+        val stillThere = settings.upcomingReminders(date("2026-12-03T12:47:05"), days = 0)
             .any { it.kind == ReminderKind.BEFORE_END }
-        assertTrue("刚刚过去的提醒应保留在宽限窗口内", stillThere)
+        assertTrue("迟到 5 秒仍在容差内，应保留", stillThere)
+    }
+
+    @Test fun advanceReminderDroppedWhenClearlyLate() {
+        // 迟到 30 秒已超过容差：此时再念「还有 3 分钟」会与实际不符
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 12, 50, advanceEndMinutes = 3, remindBeforeEnd = true)),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val dropped = settings.upcomingReminders(date("2026-12-03T12:47:30"), days = 0)
+            .none { it.kind == ReminderKind.BEFORE_END }
+        assertTrue("迟到超过容差应跳过，避免错报剩余分钟", dropped)
     }
 
     @Test fun longExpiredReminderIsDropped() {

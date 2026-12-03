@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.voiceclock.OffWorkSettingsTest" tests="60" skipped="0" failures="0" errors="0" timestamp="2026-12-03T10:06:45" hostname="runnervm5g69j" time="0.031">
+  <properties/>
+  <testcase name="breakVibrateModeDefaultsDifferFromWork" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.005"/>
+  <testcase name="advanceMinutesAreClampedToUpperBound" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="graceWindowIsNinetySeconds" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="vibrateDefaults" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="morningShiftProducesAllReminders" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.005"/>
+  <testcase name="beforeBreakText" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="chimeDescriptionReflectsState" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="chimeIsOffByDefault" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="masterSwitchOffYieldsNothing" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="arbitraryAdvanceMinutesAreHonoured" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="breakRemindersUseBreakVibrateMode" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="hasCustomBreakFlag" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="beforeBreakOnTimeWithCustomBreak" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="longExpiredReminderIsDropped" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="beforeBreakWhenLastRangeProducesNothing" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="reminderTexts" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="headsetSpeakElseVibrateOnlyWithoutHeadset" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="customBreakOverridesNaturalGap" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="crossesMidnightShift" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="advanceReminderKeptWhenOnlySlightlyLate" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="resolveChimeSourceKeepsCurrentWhenEnabled" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="singleShiftHasNoBreak" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="vibrateSwitchOffDisablesVibrationEverywhere" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="lateToleranceIsSmall" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="fridayEveningSkipsWeekend" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="alwaysPolicySpeaksWithAndWithoutHeadset" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="systemChimeWithoutLabelFallsBack" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="resolveChimeSourceRecoversFromSilent" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="emptyWeekdaysNeverFires" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="devicePolicyDefaultsToAlways" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="headsetOnlyIsSilentWithoutHeadset" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="disabledRangeIsIgnored" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="remindersAreSortedAndUnique" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="pastRemindersAreFilteredOut" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="beforeEndFiresExactlyAdvanceMinutesEarly" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="headsetOnlyIsSilentIncludingVibrationOnSpeaker" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="beforeBreakDroppedWhenLate" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="labelFormatting" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="decodeOldFormatUsesDefaults" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="workEndMasterOffBlocksEndReminders" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="headsetSpeakElseVibrateSpeaksOnHeadset" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="workRemindersUseWorkVibrateMode" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="workStartMasterOffBlocksStartReminders" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="encodeDecodeKeepsBeforeBreakFields" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="workStartMasterOnWithDetailsOffStillSilent" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="weekendOnlySchedule" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="resolveChimeSourceDisablesToSilent" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="lastShiftEndsWithOnEndInsteadOfBreakStart" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="devicePolicyLabelsAreDistinct" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="encodeDecodeRoundTrip" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="beforeBreakUsesNaturalGapStart" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="advanceKindClassification" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="onStartReminderIsOffByDefault" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="headsetSpeakElseVibrateIsSilentOnSpeaker" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="disablingAllRemindersYieldsNothing" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="beforeBreakUsesCustomBreakStart" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="advanceReminderUsesConfiguredMinutes" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="advanceReminderDroppedWhenClearlyLate" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <testcase name="breakRemindersCanBeDisabledIndependently" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.0"/>
+  <testcase name="gapBetweenShiftsBecomesBreak" classname="com.example.voiceclock.OffWorkSettingsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

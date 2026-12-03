@@ -588,6 +588,50 @@ class OffWorkSettingsTest {
         assertEquals(ChimeSource.SYSTEM, Extras.resolveChimeSource(true, ChimeSource.SYSTEM))
     }
 
+    // ---------- 提醒时刻准确性 / 过期宽限 ----------
+
+    @Test fun beforeEndFiresExactlyAdvanceMinutesEarly() {
+        // 12:50 下班、提前 3 分钟 → 必须正好是 12:47
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 12, 50, advanceEndMinutes = 3, remindBeforeEnd = true)),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val before = settings.upcomingReminders(date("2026-12-03T12:40:00"), days = 0)
+            .first { it.kind == ReminderKind.BEFORE_END }
+        assertEquals(12, before.at.hour)
+        assertEquals(47, before.at.minute)
+        assertEquals(3, before.minutes)
+    }
+
+    @Test fun justExpiredReminderIsKeptWithinGrace() {
+        // 12:47 的提醒，在 12:47:30 重排时不应被丢弃（否则整次漏播）
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 12, 50, advanceEndMinutes = 3, remindBeforeEnd = true)),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val stillThere = settings.upcomingReminders(date("2026-12-03T12:47:30"), days = 0)
+            .any { it.kind == ReminderKind.BEFORE_END }
+        assertTrue("刚刚过去的提醒应保留在宽限窗口内", stillThere)
+    }
+
+    @Test fun longExpiredReminderIsDropped() {
+        // 12:47 的提醒，到 12:55 早已无效，应被丢弃
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 12, 50, advanceEndMinutes = 3, remindBeforeEnd = true)),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val dropped = settings.upcomingReminders(date("2026-12-03T12:55:00"), days = 0)
+            .none { it.kind == ReminderKind.BEFORE_END }
+        assertTrue("过期很久的提醒应被丢弃", dropped)
+    }
+
+    @Test fun graceWindowIsNinetySeconds() {
+        assertEquals(90L, GRACE_SECONDS)
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

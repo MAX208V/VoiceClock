@@ -6,10 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import java.time.ZonedDateTime
 
 object OffWorkScheduler {
     /** 一次最多登记几个闹钟。太多会被系统限制，够覆盖接下来几次提醒即可。 */
+    private const val TAG = "OffWorkScheduler"
+    /** 一次最多登记几个闹钟。 */
     private const val MAX_ALARMS = 4
     private const val PREFS = "off_work_settings"
     private const val KEY_SCHEDULED = "scheduled_keys"
@@ -47,6 +50,19 @@ object OffWorkScheduler {
         val now = ZonedDateTime.now()
         val upcoming = settings.upcomingReminders(now).take(MAX_ALARMS)
 
+        // 内容与已登记的完全一致时直接返回，不做「清空 + 重登」。
+        // 否则用户每次进出设置页（onPause 会触发保存）都会把闹钟清掉重排，
+        // 刚好赶上提醒临近时就会漏播或明显延后。
+        val signature = upcoming.joinToString(";") {
+            "${it.kind}|${it.at.toInstant().toEpochMilli()}|${it.minutes}"
+        }
+        val previous = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SCHEDULED, "") ?: ""
+        if (signature == previous && signature.isNotEmpty()) {
+            Log.d(TAG, "闹钟未变化，跳过重排")
+            return true
+        }
+
         // 先清空旧的，避免关闭某个提醒后残留上一次的登记
         cancel(context)
         if (!permitted(context)) return false
@@ -55,9 +71,17 @@ object OffWorkScheduler {
         val scheduled = ArrayList<String>(upcoming.size)
         for (reminder in upcoming) {
             try {
-                manager(context).setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    reminder.at.toInstant().toEpochMilli(),
+                val millis = reminder.at.toInstant().toEpochMilli()
+                // 用 setAlarmClock 而不是 setExactAndAllowWhileIdle：
+                // 后者在 Doze 下允许系统延后数分钟，实测出现过「提前 3 分钟
+                // 的提醒延迟 2 分钟才响」。setAlarmClock 属于闹钟类，最不易被推迟，
+                // 与定时报时的做法保持一致。
+                val show = PendingIntent.getActivity(
+                    context, 0, Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+                manager(context).setAlarmClock(
+                    AlarmManager.AlarmClockInfo(millis, show),
                     operation(context, reminder)
                 )
                 scheduled.add("${reminder.kind}|${reminder.at.toInstant().toEpochMilli()}|${reminder.minutes}")

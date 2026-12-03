@@ -915,6 +915,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 vibrate = offWorkVibrateSwitch?.isChecked ?: off.vibrate
             )
             if (updated != off) OffWorkSettingsStorage.save(this, updated)
+            // 交回调度器统一处理：它会比对已登记的闹钟，
+            // 内容没变就不再「清空重登」，避免用户在提醒临近时进出设置页把闹钟清掉。
             OffWorkScheduler.schedule(this)
         } catch (error: Throwable) {
             statusView?.text = "自动保存失败：${error.message}"

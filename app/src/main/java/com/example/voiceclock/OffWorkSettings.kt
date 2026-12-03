@@ -9,6 +9,13 @@ enum class VibrateMode { SHORT, LONG, DOUBLE }
 const val MAX_ADVANCE_MINUTES = 180
 
 /**
+ * 提醒过期宽限（秒）。
+ * 重排闹钟时，刚过去不到这个时长的提醒仍会保留并立即触发，
+ * 避免因界面操作引发的重排把正要响的提醒丢掉。
+ */
+const val GRACE_SECONDS = 90L
+
+/**
  * 播放设备策略：决定不同输出设备下「是否出声、是否振动」。
  *
  * 振动开关仍独立生效，这里只控制「要不要发声」。
@@ -293,7 +300,10 @@ data class OffWorkSettings(
         kind: ReminderKind,
         minutes: Int = 0
     ) {
-        if (at.isBefore(now)) return
+        // 宽限窗口：刚过去一小会儿的提醒仍然保留。
+        // 否则用户在提醒前几秒进出设置页（会触发重排）时，
+        // 这条提醒会被当成「过期」丢弃，表现为整次漏播或延后触发。
+        if (at.isBefore(now.minusSeconds(GRACE_SECONDS))) return
         out.add(Reminder(at, kind, minutes))
     }
 }

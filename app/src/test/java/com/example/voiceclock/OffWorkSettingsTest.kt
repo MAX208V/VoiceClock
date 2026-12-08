@@ -697,6 +697,39 @@ class OffWorkSettingsTest {
         assertTrue("迟到容差必须很小，否则会错报剩余分钟", ADVANCE_LATE_TOLERANCE_SECONDS <= 30L)
     }
 
+    // ---------- 报时侧（Extras）也要支持设备策略 ----------
+
+    @Test fun clockAlwaysPolicySpeaksAndDoesNotVibrate() {
+        val extras = Extras(devicePolicy = DevicePolicy.ALWAYS)
+        assertTrue(extras.decideOutput(true).speak)
+        assertTrue(extras.decideOutput(false).speak)
+        // 总是播报不需要靠振动兜底，避免多余打扰
+        assertFalse(extras.decideOutput(false).vibrate)
+    }
+
+    @Test fun clockHeadsetOnlyIsSilentOnSpeaker() {
+        val extras = Extras(devicePolicy = DevicePolicy.HEADSET_ONLY)
+        assertTrue(extras.decideOutput(true).speak)
+        assertFalse(extras.decideOutput(false).speak)
+        assertFalse(extras.decideOutput(false).vibrate)
+    }
+
+    @Test fun clockSpeakerOnlyVibratesInstead() {
+        // 本次需求：报时也能「只耳机播报，扬声器只振动」
+        val extras = Extras(devicePolicy = DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE)
+        val onHeadset = extras.decideOutput(true)
+        assertTrue("耳机时播报", onHeadset.speak)
+        assertFalse("耳机时不需要额外振动", onHeadset.vibrate)
+
+        val onSpeaker = extras.decideOutput(false)
+        assertFalse("扬声器时不播报", onSpeaker.speak)
+        assertTrue("扬声器时改振动", onSpeaker.vibrate)
+    }
+
+    @Test fun clockDevicePolicyDefaultsToAlways() {
+        assertEquals(DevicePolicy.ALWAYS, Extras().devicePolicy)
+    }
+
     @Test fun vibrateDefaults() {
         val settings = OffWorkSettings()
         assertTrue(settings.vibrate)

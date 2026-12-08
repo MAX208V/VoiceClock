@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
+import android.util.Log
 import android.os.Looper
 import android.os.PowerManager
 import android.speech.tts.TextToSpeech
@@ -229,6 +230,24 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
     /** 先播提示音，播完后才开始 TTS 正文。token 用于丢弃过期的播报请求。 */
     private fun beginPlayback(text: String, source: String, now: ZonedDateTime, extras: Extras, token: Int) {
         if (activeId != null || token != buildToken) return
+
+        // 按播放设备策略决定「是否出声」。与上下班提醒共用同一套判定逻辑：
+        // - 仅耳机播报：没有耳机就完全静默
+        // - 耳机播报、扬声器只振动：没有耳机时不发声，改为振动提示
+        val headset = OutputHelper.isHeadsetConnected(this)
+        val decision = extras.decideOutput(headset)
+        if (!decision.speak) {
+            Log.i(TAG, "设备策略=${extras.devicePolicy} 耳机=$headset -> 跳过语音")
+            if (decision.vibrate) {
+                OutputHelper.vibrate(this, extras.vibrateMode)
+                // 给振动留出时间再收尾，否则服务立即销毁会打断振动
+                handler.postDelayed({ finishedSilently(token) }, 1_200L)
+            } else {
+                finishedSilently(token)
+            }
+            return
+        }
+
         // 申请 duck 焦点：duck=false 时完全不干预其他应用。
         audioFocus?.request(extras.duckOthers)
         val player = chime
@@ -243,6 +262,15 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
                 speakText(text, source, now, token)
             }
         }
+    }
+
+    /** 不出声时收尾：释放唤醒锁、更新通知，保持与正常播报一致的清理。 */
+    private fun finishedSilently(token: Int) {
+        if (token != buildToken) return
+        workTimeout?.let { handler.removeCallbacks(it) }
+        audioFocus?.release()
+        releaseWakeLock()
+        updateNotification()
     }
 
     /** 按当前开关组装完整播报语句。 */
@@ -403,6 +431,7 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val TAG = "ClockService"
         const val START = "com.example.voiceclock.START"
         const val RELOAD = "com.example.voiceclock.RELOAD"
         const val RESTORE = "com.example.voiceclock.RESTORE"

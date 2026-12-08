@@ -38,6 +38,10 @@ data class Extras(
     // ---- 定位与音频 ----
     val autoLocate: Boolean = true,
     val duckOthers: Boolean = true,
+    /** 播放设备策略：总是播报 / 仅耳机静默 / 仅扬声器只振动。 */
+    val devicePolicy: DevicePolicy = DevicePolicy.ALWAYS,
+    /** 扬声器下只振动时，用哪种振动模式。 */
+    val vibrateMode: VibrateMode = VibrateMode.SHORT,
     val chimeSource: ChimeSource = ChimeSource.DEFAULT,
     val chimeUri: String = "",
     val chimeLabel: String = "",
@@ -49,6 +53,16 @@ data class Extras(
 ) {
     val hasLocation: Boolean
         get() = !latitude.isNaN() && !longitude.isNaN()
+
+    /** 按设备策略决定本次报时「是否出声」「是否振动」。 */
+    fun decideOutput(headset: Boolean): Output = when (devicePolicy) {
+        DevicePolicy.ALWAYS -> Output(speak = true, vibrate = false)
+        DevicePolicy.HEADSET_ONLY -> Output(speak = headset, vibrate = false)
+        DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE -> Output(speak = headset, vibrate = !headset)
+    }
+
+    /** 一次报时的输出决策。 */
+    data class Output(val speak: Boolean, val vibrate: Boolean)
 
     /** 时间部分是否有任何内容可播报。 */
     val hasTimeContent: Boolean
@@ -132,6 +146,12 @@ object Settings {
             solarTermEnabled = p.getBoolean("solarTermEnabled", true),
             autoLocate = p.getBoolean("autoLocate", true),
             duckOthers = p.getBoolean("duckOthers", true),
+            devicePolicy = runCatching {
+                DevicePolicy.valueOf(p.getString("clock_devicePolicy", DevicePolicy.ALWAYS.name) ?: DevicePolicy.ALWAYS.name)
+            }.getOrDefault(DevicePolicy.ALWAYS),
+            vibrateMode = runCatching {
+                VibrateMode.valueOf(p.getString("clock_vibrateMode", VibrateMode.SHORT.name) ?: VibrateMode.SHORT.name)
+            }.getOrDefault(VibrateMode.SHORT),
             chimeSource = source,
             chimeUri = p.getString("chimeUri", "") ?: "",
             chimeLabel = p.getString("chimeLabel", "") ?: "",
@@ -157,6 +177,8 @@ object Settings {
             .putBoolean("solarTermEnabled", extras.solarTermEnabled)
             .putBoolean("autoLocate", extras.autoLocate)
             .putBoolean("duckOthers", extras.duckOthers)
+            .putString("clock_devicePolicy", extras.devicePolicy.name)
+            .putString("clock_vibrateMode", extras.vibrateMode.name)
             .putString("chimeSource", extras.chimeSource.name)
             .putString("chimeUri", extras.chimeUri)
             .putString("chimeLabel", extras.chimeLabel)

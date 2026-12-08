@@ -7,17 +7,12 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -56,7 +51,6 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
     private var utteranceStarted = false
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
-    private var vibrator: Vibrator? = null
     private var chime: ChimePlayer? = null
 
     override fun onCreate() {
@@ -68,7 +62,6 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         } catch (_: Throwable) {
             // 渠道已存在时忽略
         }
-        vibrator = obtainVibrator()
         tts = TextToSpeech(this, this)
         try {
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -126,7 +119,7 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         Log.i(TAG, "触发提醒 kind=$kind text=$speechText")
 
         // 按播放设备策略决定「是否出声、是否振动」（判定逻辑为纯函数，有单测覆盖）
-        val headset = isHeadsetConnected()
+        val headset = OutputHelper.isHeadsetConnected(this)
         val decision = settings.decideOutput(headset)
         val shouldSpeak = decision.speak
         val shouldVibrate = decision.vibrate
@@ -136,7 +129,7 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         holdFor(MAX_ALIVE_MS)
 
         // 休息与上下班使用各自的振动模式，便于不看手机也能分辨提醒类型
-        if (shouldVibrate) vibrate(settings.vibrateModeFor(kind))
+        if (shouldVibrate) OutputHelper.vibrate(this, settings.vibrateModeFor(kind))
 
         if (!shouldSpeak) {
             // 不出声：振动已完成，直接收尾
@@ -242,61 +235,6 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * 执行振动。
-     *
-     * 踩过的坑：连接蓝牙耳机时部分机型不振动，而扬声器下正常。
-     * 原因是这类系统在蓝牙（含免打扰/通话式音频）场景下会静音化振动，
-     * 或振动强度被系统策略压到 0。因此这里：
-     * 1. 显式指定 USAGE_ALARM 属性，勿扰模式下也不会被静音
-     * 2. 使用明确的振幅（255）而不是 DEFAULT_AMPLITUDE，避免被压成 0
-     * 3. 打印日志，便于确认到底有没有走到振动分支
-     */
-    private fun vibrate(mode: VibrateMode) {
-        val device = vibrator
-        if (device == null) {
-            Log.w(TAG, "振动失败：vibrator 为空")
-            return
-        }
-        if (!device.hasVibrator()) {
-            Log.w(TAG, "振动失败：该设备没有振动马达")
-            return
-        }
-        // 关闭系统可能存在的低电量/勿扰抑制提示
-        val amp = 255
-        try {
-            val effect = when (mode) {
-                VibrateMode.SHORT -> VibrationEffect.createOneShot(500, amp)
-                VibrateMode.LONG -> VibrationEffect.createOneShot(1500, amp)
-                VibrateMode.DOUBLE -> VibrationEffect.createWaveform(
-                    longArrayOf(0, 300, 250, 300), -1
-                )
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // 用 USAGE_ALARM：提醒属于「必须感知」的事件，
-                // 勿扰模式下通知类振动容易被静音，闹钟类则保留。
-                device.vibrate(
-                    effect,
-                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                device.vibrate(effect)
-            }
-            Log.i(TAG, "已触发振动 mode=$mode")
-        } catch (error: Throwable) {
-            Log.w(TAG, "振动失败", error)
-            // 兜底：退回最基础的一次振动，部分 ROM 对带属性的调用支持不佳
-            try {
-                @Suppress("DEPRECATION")
-                device.vibrate(400)
-                Log.i(TAG, "已用兜底方式振动")
-            } catch (again: Throwable) {
-                Log.w(TAG, "兜底振动也失败", again)
-            }
-        }
-    }
-
-    /**
      * 当前**实际**是否有耳机/蓝牙在出声。
      *
      * 注意不能只看 GET_DEVICES_OUTPUTS 里是否存在蓝牙设备：
@@ -307,79 +245,6 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
      * 因此改为读取系统**当前生效的输出路由**（系统已为我们选好的设备），
      * 只有当真正播放到耳机类设备时才算「有耳机」。
      */
-    /**
-     * 当前媒体输出是否真的走耳机/蓝牙。
-     *
-     * 关键点：不能只看 GET_DEVICES_OUTPUTS 里「有没有」蓝牙设备。
-     * 系统只要存在已配对的 A2DP 设备（已关机但仍在配对列表、
-     * 车机、手表等），该接口就会把它列出来，于是误判成「有耳机」，
-     * 导致「仅扬声器只振动」模式失效、仍然出声。
-     *
-     * 正确做法：以系统**当前实际选中的媒体输出**为准。
-     * - 有线耳机：插入即路由，直接采信
-     * - 蓝牙：只有它确实是当前活动路由时才算（用 isBluetoothA2dpOn 判定）
-     */
-    private fun isHeadsetConnected(): Boolean {
-        val manager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
-        return try {
-            val devices = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-
-            // 有线耳机：即插即用，直接算
-            if (devices.any { isWiredType(it.type) }) {
-                Log.i(TAG, "检测到有线耳机")
-                return true
-            }
-
-            // 蓝牙：必须确实是当前活动的音频路由，而不是仅仅「已配对」
-            val a2dpOn = try {
-                @Suppress("DEPRECATION")
-                manager.isBluetoothA2dpOn
-            } catch (_: Throwable) {
-                false
-            }
-            if (a2dpOn) {
-                Log.i(TAG, "蓝牙 A2DP 处于活动路由")
-                return true
-            }
-
-            // 兜底：若系统中根本没有扬声器（极少数设备），则按耳机处理
-            val hasSpeaker = devices.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-            if (!hasSpeaker) {
-                Log.i(TAG, "无内置扬声器，按耳机处理")
-                return true
-            }
-
-            Log.i(TAG, "当前走扬声器（未插入耳机、蓝牙非活动路由）")
-            false
-        } catch (error: Throwable) {
-            Log.w(TAG, "检测耳机失败", error)
-            false
-        }
-    }
-
-    /** 是否为耳机类输出设备。 */
-    private fun isHeadsetType(type: Int): Boolean = type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-        type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-        type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-        type == AudioDeviceInfo.TYPE_USB_HEADSET
-
-    /** 是否为有线耳机（插入即生效，不受蓝牙伪连接影响）。 */
-    private fun isWiredType(type: Int): Boolean = type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-        type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-        type == AudioDeviceInfo.TYPE_USB_HEADSET
-
-    private fun obtainVibrator(): Vibrator? = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-    } catch (_: Throwable) {
-        null
-    }
-
     private fun acquireWakeLock() {
         try {
             val manager = getSystemService(PowerManager::class.java) ?: return

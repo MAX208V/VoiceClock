@@ -60,6 +60,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var offWorkBreakVibrateModeSpinner: Spinner? = null
     private var offWorkChimeStatus: TextView? = null
     private var offWorkPreviewSpinner: Spinner? = null
+    private var clockDevicePolicySpinner: Spinner? = null
+    private var clockDeviceStatusRef: TextView? = null
     private var offWorkRangeContainer: LinearLayout? = null
     private var offWorkDetailContainer: LinearLayout? = null
     private val offWorkDayChecks = ArrayList<CheckBox>()
@@ -478,6 +480,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         duckSwitch?.isChecked = extras.duckOthers
         duckSwitch?.setOnCheckedChangeListener { _, _ -> onSettingChanged() }
         root.addView(duckSwitch)
+
+        // ---- 播报输出设备（与上下班提醒同一套策略） ----
+        addLabel(root, "播报输出设备", 15f)
+        val clockDeviceStatus = TextView(this)
+        clockDeviceStatus.textSize = 12f
+        clockDeviceStatus.setPadding(0, dp(2), 0, dp(4))
+        root.addView(clockDeviceStatus)
+        clockDeviceStatusRef = clockDeviceStatus
+
+        clockDevicePolicySpinner = Spinner(this)
+        val clockPolicyValues = DevicePolicy.values()
+        clockDevicePolicySpinner?.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item, clockPolicyValues.map { it.label() }
+        )
+        clockDevicePolicySpinner?.setSelection(
+            clockPolicyValues.indexOf(extras.devicePolicy).coerceAtLeast(0)
+        )
+        clockDevicePolicySpinner?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val cur = Settings.extras(this@MainActivity)
+                Settings.saveExtras(this@MainActivity, cur.copy(devicePolicy = clockPolicyValues[position]))
+                refreshClockDeviceStatus()
+                notifyServiceReload()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        root.addView(clockDevicePolicySpinner)
+
+        addButton(root, "刷新当前输出设备") { refreshClockDeviceStatus() }
+        refreshClockDeviceStatus()
 
         // 铃声：与上下班提醒共用同一套组件
         // 报时侧用 chimeSource 是否为 SILENT 表示「不播提示音」
@@ -1466,46 +1498,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         0x22000000
     }
 
+    /** 上下班提醒页的「当前输出设备」说明，与报时页共用同一套判定。 */
+    private fun currentOutputDescription(): String =
+        describeOutput(OffWorkSettingsStorage.load(this).devicePolicy)
+
+    /** 刷新报时页的「当前输出设备」显示。 */
+    private fun refreshClockDeviceStatus() {
+        val view = clockDeviceStatusRef ?: return
+        val extras = Settings.extras(this)
+        view.text = describeOutput(extras.devicePolicy)
+    }
+
     /**
-     * 描述当前音频输出设备，供界面显示。
+     * 生成「当前输出 + 按策略会发生什么」的说明文字。
      *
-     * 只做展示用途，判断是否耳机与播报服务里的逻辑保持一致。
+     * 报时页与上下班页共用同一套判定，避免两页显示不一致。
      */
-    private fun currentOutputDescription(): String {
+    private fun describeOutput(policy: DevicePolicy): String {
         return try {
             val manager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
             val devices = manager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
-
-            // 判定规则必须与 OffWorkService.isHeadsetConnected 保持一致，
-            // 否则界面显示「走扬声器」但实际却播报，用户会困惑。
-            val wired = devices.any {
-                it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-                    it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                    it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
-            }
-            val a2dpOn = try {
-                @Suppress("DEPRECATION")
-                manager.isBluetoothA2dpOn
-            } catch (_: Throwable) {
-                false
-            }
-            val hasSpeaker = devices.any {
-                it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-            }
-            val headset = wired || a2dpOn || !hasSpeaker
-
+            val headset = OutputHelper.isHeadsetConnected(this)
             val actual = when {
-                wired -> "有线耳机"
-                a2dpOn -> "蓝牙音频（活动路由）"
-                hasSpeaker -> "手机扬声器"
-                else -> "未知设备"
+                devices.any {
+                    it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                        it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                        it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+                } -> "有线耳机"
+                headset -> "蓝牙音频（活动路由）"
+                else -> "手机扬声器"
             }
-            val effect = when (OffWorkSettingsStorage.load(this).devicePolicy) {
+            val effect = when (policy) {
                 DevicePolicy.ALWAYS -> "会播报"
-                DevicePolicy.HEADSET_ONLY ->
-                    if (headset) "会播报" else "静默（不播报也不振动）"
-                DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE ->
-                    if (headset) "会播报" else "只振动，不播报"
+                DevicePolicy.HEADSET_ONLY -> if (headset) "会播报" else "静默（不播报也不振动）"
+                DevicePolicy.HEADSET_SPEAK_ELSE_VIBRATE -> if (headset) "会播报" else "只振动，不播报"
             }
             "当前输出：$actual\n按当前策略：$effect"
         } catch (error: Throwable) {

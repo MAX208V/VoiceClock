@@ -62,6 +62,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var offWorkPreviewSpinner: Spinner? = null
     private var clockDevicePolicySpinner: Spinner? = null
     private var clockDeviceStatusRef: TextView? = null
+    private var offWorkDeviceStatusRef: TextView? = null
+    /** 音频输出变化监听，用于自动刷新「当前输出设备」显示。 */
+    private var deviceCallback: android.media.AudioDeviceCallback? = null
     private var offWorkRangeContainer: LinearLayout? = null
     private var offWorkDetailContainer: LinearLayout? = null
     private val offWorkDayChecks = ArrayList<CheckBox>()
@@ -109,6 +112,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             executor = Executors.newSingleThreadExecutor()
             buildUi()
+            // 界面就绪后开始监听耳机/蓝牙插拔，自动刷新输出设备显示
+            startDeviceMonitoring()
         } catch (error: Throwable) {
             showFatal("界面初始化失败", error)
         }
@@ -344,6 +349,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         deviceStatus.textSize = 12f
         deviceStatus.setPadding(0, dp(2), 0, dp(6))
         deviceStatus.text = currentOutputDescription()
+        offWorkDeviceStatusRef = deviceStatus
         offWorkDetail.addView(deviceStatus)
 
         offWorkDevicePolicySpinner = Spinner(this)
@@ -365,10 +371,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
         offWorkDetail.addView(offWorkDevicePolicySpinner)
-
-        addButton(offWorkDetail, "刷新当前输出设备") {
-            deviceStatus.text = currentOutputDescription()
-        }
 
         addLabel(offWorkDetail, "默认振动；关闭「播报时振动」后只播报不振动。", 13f)
         // 注意：这两个开关必须加到 offWorkDetail，之前误加到 root（报时页），
@@ -508,7 +510,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(clockDevicePolicySpinner)
 
-        addButton(root, "刷新当前输出设备") { refreshClockDeviceStatus() }
         refreshClockDeviceStatus()
 
         // 铃声：与上下班提醒共用同一套组件
@@ -1502,6 +1503,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun currentOutputDescription(): String =
         describeOutput(OffWorkSettingsStorage.load(this).devicePolicy)
 
+    /**
+     * 开始监听音频输出设备变化。
+     *
+     * 插入/拔出耳机、蓝牙连上或断开时，系统会回调，
+     * 借此让两页的「当前输出设备」自动更新，不用手动点刷新。
+     */
+    private fun startDeviceMonitoring() {
+        try {
+            val manager = getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+                ?: return
+            val callback = object : android.media.AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>?) {
+                    mainHandler.post { refreshAllDeviceStatus() }
+                }
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>?) {
+                    mainHandler.post { refreshAllDeviceStatus() }
+                }
+            }
+            manager.registerAudioDeviceCallback(callback, mainHandler)
+            deviceCallback = callback
+        } catch (error: Throwable) {
+            // 监听失败不影响手动查看（切策略时仍会刷新）
+        }
+    }
+
+    /** 停止监听，避免 Activity 销毁后仍持有回调造成泄漏。 */
+    private fun stopDeviceMonitoring() {
+        try {
+            val manager = getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+            deviceCallback?.let { manager?.unregisterAudioDeviceCallback(it) }
+        } catch (_: Throwable) {
+            // 忽略
+        }
+        deviceCallback = null
+    }
+
+    /** 同时刷新两页的输出设备显示。 */
+    private fun refreshAllDeviceStatus() {
+        refreshClockDeviceStatus()
+        offWorkDeviceStatusRef?.text = currentOutputDescription()
+    }
+
     /** 刷新报时页的「当前输出设备」显示。 */
     private fun refreshClockDeviceStatus() {
         val view = clockDeviceStatusRef ?: return
@@ -1996,6 +2040,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         try {
             updateToggleButton()
+            // 回到前台时刷新一次，覆盖「在系统设置里改了输出」的情况
+            refreshAllDeviceStatus()
             if (Settings.enabled(this) && ClockAlarms.permitted(this)) {
                 startForegroundService(Intent(this, ClockService::class.java).setAction(ClockService.RESTORE))
             }
@@ -2016,6 +2062,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        stopDeviceMonitoring()
         previewTracker.clear()
         focusHelper?.release()
         chimePlayer?.release()

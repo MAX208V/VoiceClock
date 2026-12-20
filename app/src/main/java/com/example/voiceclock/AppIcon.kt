@@ -4,8 +4,6 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
 
 /**
  * 桌面图标变体切换。
@@ -54,7 +52,7 @@ object AppIcon {
             alias = ".MainActivityLightIcon",
             iconRes = R.mipmap.ic_launcher_light,
             notificationIconRes = R.drawable.ic_notification_ink,
-            // 与深墨底区分：小图标剪影相同，下拉通知靠强调色+大图标辨认变体
+            // 与深墨底区分：小图标剪影相同，下拉通知靠强调色辨认变体
             notificationColor = 0xFF3B82F6.toInt()
         ),
         Variant(
@@ -161,31 +159,14 @@ object AppIcon {
     /**
      * 把当前图标变体同步到通知上：
      * - 小图标：该变体的标记剪影（状态栏系统只取 alpha 染色，带底色会糊成方块）；
-     * - 大图标：所选变体的完整图标（下拉通知里可见，深墨/白/透明底随之切换）；
      * - 强调色：随变体切换。
-     * 大图标渲染失败时只保留小图标，不影响通知发出。
+     * 不再附加大图标，下拉通知保持简洁。
      */
-    /**
-     * 同上，并返回大图标位图（渲染失败为 null）。
-     */
-    fun applyToNotification(context: Context, builder: Notification.Builder): Bitmap? {
+    fun applyToNotification(context: Context, builder: Notification.Builder) {
         // 优先用用户点选保存的变体，避免组件状态未同步时通知仍是旧图标
         val variant = saved(context) ?: current(context)
         builder.setSmallIcon(variant.notificationIconRes)
         builder.setColor(variant.notificationColor)
-        return try {
-            val drawable = context.getDrawable(variant.iconRes) ?: return null
-            val size = 192
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, size, size)
-            drawable.draw(canvas)
-            builder.setLargeIcon(bitmap)
-            bitmap
-        } catch (_: Throwable) {
-            // 大图标只是锦上添花，失败不阻断通知
-            null
-        }
     }
 
     private fun component(context: Context, variant: Variant): ComponentName =

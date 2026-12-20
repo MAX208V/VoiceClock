@@ -1,36 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 旧版系统的兼容图标（API 26 以下）。与前景层同形。 -->
+<!--
+  应用图标标记：按手绘参考图重绘的几何骨架，扁平科技风。
+  三条斜笔互相平行（dx/dy = 0.4），三段横杠等距（150），统一笔宽、方切口、尖角连接；
+  深墨底 + 白色骨架 + 一条蓝色长斜笔。无渐变、无阴影、无描边装饰。
+-->
+<!-- 旧版系统兼容图标（全幅显示，标记用 1.0 比例）。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#101418"
         android:pathData="M0,0 L1024,0 L1024,1024 L0,1024 Z" />
+    <!-- 左上斜笔 + 中横杠（末端接入中斜笔） -->
     <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="80"
         android:strokeLineCap="butt"
-        android:pathData="M 546,281 L 773,281" />
+        android:strokeLineJoin="miter"
+        android:pathData="M 452,232 L 344,502 L 512,502" />
+    <!-- 下横杠 + 中斜笔 + 上横杠（阶梯形骨架） -->
     <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="80"
         android:strokeLineCap="butt"
-        android:pathData="M 704,281 L 704,743" />
+        android:strokeLineJoin="miter"
+        android:pathData="M 232,652 L 452,652 L 572,352 L 792,352" />
+    <!-- 右侧长斜笔（蓝色点缀）：填充多边形，顶边与上横杠顶边齐平 -->
     <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
-        android:strokeLineCap="butt"
-        android:pathData="M 525,281 L 367,572" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
-        android:strokeLineCap="butt"
-        android:pathData="M 704,281 L 546,572" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
-        android:strokeLineCap="butt"
-        android:pathData="M 251,572 L 546,572" />
+        android:fillColor="#3B82F6"
+        android:pathData="M 665,312 L 751,312 L 553,807 L 479,777 Z" />
 </vector>

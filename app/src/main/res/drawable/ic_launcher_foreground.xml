@@ -1,52 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  应用图标前景层：小写 y + 大写 T 组合，纯几何风格。
-  白底黑线主题下，前景为黑色笔画；背景层为纯白。
-  坐标已按自适应图标安全区（中心 66%）居中缩放。
+  应用图标标记：按手绘参考图重绘的几何骨架，扁平科技风。
+  三条斜笔互相平行（dx/dy = 0.4），三段横杠等距（150），统一笔宽、方切口、尖角连接；
+  深墨底 + 白色骨架 + 一条蓝色长斜笔。无渐变、无阴影、无描边装饰。
 -->
+<!-- 前景层按自适应图标安全区缩放（约 0.94），圆形/圆角蒙版下不贴边、不裁切。
+     monochrome 主题图标复用本层，仅取 alpha，形状一致。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="1024"
     android:viewportHeight="1024">
-
-    <!-- T 的横杠（水平） -->
+    <!-- 左上斜笔 + 中横杠（末端接入中斜笔） -->
     <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="75"
         android:strokeLineCap="butt"
         android:strokeLineJoin="miter"
-        android:pathData="M 546,281 L 773,281" />
-
-    <!-- T 的竖笔（垂直） -->
+        android:pathData="M 456,249 L 354,503 L 512,503" />
+    <!-- 下横杠 + 中斜笔 + 上横杠（阶梯形骨架） -->
     <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="75"
         android:strokeLineCap="butt"
         android:strokeLineJoin="miter"
-        android:pathData="M 704,281 L 704,743" />
-
-    <!-- y 的左斜笔 -->
+        android:pathData="M 249,644 L 456,644 L 568,362 L 775,362" />
+    <!-- 右侧长斜笔（蓝色点缀）：填充多边形，顶边与上横杠顶边齐平 -->
     <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
-        android:strokeLineCap="butt"
-        android:strokeLineJoin="miter"
-        android:pathData="M 525,281 L 367,572" />
-
-    <!-- y 的右斜笔（与 T 竖笔交叉） -->
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
-        android:strokeLineCap="butt"
-        android:strokeLineJoin="miter"
-        android:pathData="M 704,281 L 546,572" />
-
-    <!-- y 的尾钒（水平向左） -->
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="73.5"
-        android:strokeLineCap="butt"
-        android:strokeLineJoin="miter"
-        android:pathData="M 251,572 L 546,572" />
+        android:fillColor="#3B82F6"
+        android:pathData="M 656,324 L 737,324 L 551,789 L 481,761 Z" />
 </vector>

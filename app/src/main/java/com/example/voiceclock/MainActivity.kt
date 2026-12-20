@@ -18,7 +18,9 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.TypedValue
+import android.view.DragEvent
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -283,7 +285,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         // 播报顺序：四段可任意排，例如先报当前时间、再报日期星期
         addLabel(root, "播报顺序", 15f)
-        addLabel(root, "用 ↑↓ 调整先后，试听播报会按新顺序念。", 13f)
+        addLabel(root, "长按拖动调整先后，试听播报会按新顺序念。", 13f)
         broadcastOrderContainer = LinearLayout(this)
         broadcastOrderContainer?.orientation = LinearLayout.VERTICAL
         root.addView(broadcastOrderContainer)
@@ -785,17 +787,83 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ---------- 上下班提醒：时段列表 ----------
 
     /** 时间段有变化后重新渲染整个列表（表单逻辑简单，重建比局部更新更可靠）。 */
-    /** 播报顺序行：每段一行，↑↓ 与相邻段交换，改动即保存。 */
+    /**
+     * 播报顺序行：长按拖动排序。
+     *
+     * 长按一行拾起（拖影跟随手指、原行半透明占位），拖动时其余行
+     * 按手指位置实时让位，松手即按新顺序保存。
+     */
     private fun rebuildBroadcastOrderRows() {
         val container = broadcastOrderContainer ?: return
         container.removeAllViews()
         val order = BroadcastSegment.normalize(Settings.extras(this).broadcastOrder)
+
+        var dragFinished = false
+        fun finishDrag() {
+            if (dragFinished) return
+            dragFinished = true
+            val newOrder = (0 until container.childCount).mapNotNull { index ->
+                container.getChildAt(index).tag as? BroadcastSegment
+            }
+            val normalized = BroadcastSegment.normalize(newOrder)
+            val extras = Settings.extras(this)
+            if (normalized != BroadcastSegment.normalize(extras.broadcastOrder)) {
+                Settings.saveExtras(this, extras.copy(broadcastOrder = normalized))
+                onSettingChanged()
+                statusView?.text =
+                    "播报顺序：" + normalized.joinToString(" → ") { it.label() }
+            }
+            rebuildBroadcastOrderRows()
+        }
+
+        container.setOnDragListener { _, event ->
+            val dragged = event.localState as? BroadcastSegment
+                ?: return@setOnDragListener false
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> true
+                DragEvent.ACTION_DRAG_LOCATION -> {
+                    // 按手指纵坐标算目标位置，实时把占位行挪过去让位
+                    val draggedRow = (0 until container.childCount)
+                        .map { container.getChildAt(it) }
+                        .firstOrNull { it.tag == dragged }
+                    if (draggedRow != null) {
+                        val currentIndex = container.indexOfChild(draggedRow)
+                        var targetIndex = container.childCount - 1
+                        for (index in 0 until container.childCount) {
+                            val child = container.getChildAt(index)
+                            if (event.y < child.top + child.height / 2f) {
+                                targetIndex = index
+                                break
+                            }
+                        }
+                        if (targetIndex != currentIndex) {
+                            container.removeView(draggedRow)
+                            container.addView(draggedRow, targetIndex)
+                        }
+                    }
+                    true
+                }
+                DragEvent.ACTION_DROP -> {
+                    finishDrag()
+                    true
+                }
+                DragEvent.ACTION_DRAG_ENDED -> {
+                    finishDrag()
+                    true
+                }
+                else -> true
+            }
+        }
+
         order.forEachIndexed { index, segment ->
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
+            row.tag = segment
+            row.contentDescription = "长按拖动调整${segment.label()}的播报顺序"
             row.background = roundedBg(cardColor(), 14, themeDividerColor())
-            row.setPadding(dp(14), dp(6), dp(8), dp(6))
+            row.setPadding(dp(14), dp(6), dp(14), dp(6))
+            row.minimumHeight = dp(52)
             row.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -810,38 +878,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             row.addView(label)
 
-            fun moveButton(text: String, enabled: Boolean, delta: Int): Button {
-                val button = Button(this)
-                button.text = text
-                button.contentDescription = if (delta < 0) "上移${segment.label()}" else "下移${segment.label()}"
-                button.isAllCaps = false
-                button.textSize = 16f
-                button.setTextColor(if (enabled) accentColor() else secondaryTextColor())
-                button.background = null
-                button.minWidth = dp(44)
-                button.minHeight = dp(44)
-                button.setPadding(0, 0, 0, 0)
-                button.isEnabled = enabled
-                button.setOnClickListener {
-                    val current = BroadcastSegment.normalize(
-                        Settings.extras(this@MainActivity).broadcastOrder
-                    ).toMutableList()
-                    val from = current.indexOf(segment)
-                    val to = from + delta
-                    if (from < 0 || to !in current.indices) return@setOnClickListener
-                    val moved = current.removeAt(from)
-                    current.add(to, moved)
-                    val extras = Settings.extras(this@MainActivity)
-                    Settings.saveExtras(this@MainActivity, extras.copy(broadcastOrder = current))
-                    rebuildBroadcastOrderRows()
-                    onSettingChanged()
-                    statusView?.text =
-                        "播报顺序：" + current.joinToString(" → ") { it.label() }
+            val handle = TextView(this)
+            handle.text = "≡"
+            handle.textSize = 20f
+            handle.setTextColor(secondaryTextColor())
+            handle.setPadding(dp(12), dp(6), dp(2), dp(6))
+            row.addView(handle)
+
+            row.setOnLongClickListener {
+                val started = row.startDragAndDrop(
+                    null, View.DragShadowBuilder(row), segment, 0
+                )
+                if (started) {
+                    row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    // 原行半透明占位，显示松手后会落到的位置
+                    row.alpha = 0.35f
                 }
-                return button
+                started
             }
-            row.addView(moveButton("↑", index > 0, -1))
-            row.addView(moveButton("↓", index < order.lastIndex, 1))
             container.addView(row)
         }
     }

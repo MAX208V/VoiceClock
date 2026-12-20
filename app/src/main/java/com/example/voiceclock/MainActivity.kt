@@ -59,8 +59,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // 上下班提醒
     private var offWorkEnabledSwitch: Switch? = null
     private var offWorkVibrateSwitch: Switch? = null
-    private var clockDevicePolicySpinner: Spinner? = null
-    private var clockDeviceStatusRef: TextView? = null
+    /** 两页「音频」区的刷新入口：同一份全局设置，任一页改动两页同步。 */
+    private val audioSections = ArrayList<AudioSectionView>()
     /** 音频输出变化监听，用于自动刷新「当前输出设备」显示。 */
     private var deviceCallback: android.media.AudioDeviceCallback? = null
     private var offWorkRangeContainer: LinearLayout? = null
@@ -154,6 +154,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         SpeechHistory(this).use { it.clearExpired() }
         val saved = Settings.load(this)
         val extras = Settings.extras(this)
+        // 音频是全局一份：旧版本两处存量不一致时，以报时页为准对齐上下班存储
+        reconcileSharedAudioSettings()
 
         // ---------- 顶部标签页 ----------
         // 「语音报时」与「上下班提醒」分屏显示，各自一个 ScrollView，
@@ -318,84 +320,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         addButton(offWorkDetail, "试听下班提醒") { previewReminder(ReminderKind.ON_END) }
 
+        // 音频：与报时页同一套共享实现、同一份全局设置（总开关关闭时也可先配置）
+        buildAudioSection(offRoot)
+
         // 首次渲染时段列表
         rebuildOffWorkRanges()
 
-        // ---------- 音频（默认折叠）：播报方式与提示音全局一份，上下班共用 ----------
-        val audioDetail = LinearLayout(this)
-        audioDetail.orientation = LinearLayout.VERTICAL
-        addDetailToggle(root, audioDetail, "音频", section = true)
-
-        addLabel(audioDetail, "播报方式", 15f)
-        val clockDeviceStatus = TextView(this)
-        clockDeviceStatus.textSize = 12f
-        clockDeviceStatus.setTextColor(secondaryTextColor())
-        clockDeviceStatus.setPadding(0, dp(2), 0, dp(4))
-        audioDetail.addView(clockDeviceStatus)
-        clockDeviceStatusRef = clockDeviceStatus
-
-        clockDevicePolicySpinner = Spinner(this).also { styleSpinner(it) }
-        val clockPolicyValues = DevicePolicy.values()
-        clockDevicePolicySpinner?.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, clockPolicyValues.map { it.label() }
-        )
-        clockDevicePolicySpinner?.setSelection(
-            clockPolicyValues.indexOf(extras.devicePolicy).coerceAtLeast(0)
-        )
-        var policySuppress = true
-        clockDevicePolicySpinner?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (policySuppress) { policySuppress = false; return }
-                val policy = clockPolicyValues[position]
-                val cur = Settings.extras(this@MainActivity)
-                Settings.saveExtras(this@MainActivity, cur.copy(devicePolicy = policy))
-                val off = OffWorkSettingsStorage.load(this@MainActivity)
-                OffWorkSettingsStorage.save(this@MainActivity, off.copy(devicePolicy = policy))
-                refreshClockDeviceStatus()
-                notifyServiceReload()
-                onSettingChanged()
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
-        audioDetail.addView(clockDevicePolicySpinner)
-        refreshClockDeviceStatus()
-
-        // 提示音：全局一份，报时与上下班共用
-        buildChimeSection(
-            parent = audioDetail,
-            load = {
-                val cur = Settings.extras(this)
-                ChimeSectionState(
-                    enabled = cur.chimeSource != ChimeSource.SILENT,
-                    source = cur.chimeSource,
-                    uri = cur.chimeUri,
-                    label = cur.chimeLabel
-                )
-            },
-            save = { state ->
-                val cur = Settings.extras(this)
-                val source = Extras.resolveChimeSource(state.enabled, state.source)
-                Settings.saveExtras(
-                    this,
-                    cur.copy(chimeSource = source, chimeUri = state.uri, chimeLabel = state.label)
-                )
-                val off = OffWorkSettingsStorage.load(this)
-                OffWorkSettingsStorage.save(
-                    this,
-                    off.copy(
-                        chimeEnabled = state.enabled,
-                        chimeSource = source,
-                        chimeUri = state.uri,
-                        chimeLabel = state.label
-                    )
-                )
-                notifyServiceReload()
-            },
-            title = "提示音",
-            switchText = "播报前播放提示音",
-            pickerTitle = "选择提示音",
-            requestCode = REQUEST_PICK_CHIME
-        )
+        // ---------- 音频（默认折叠）：与上下班页同一套共享实现、同一份全局设置 ----------
+        buildAudioSection(root)
         suppressAutoSave = false
 
         // ---------- 排程 ----------
@@ -507,22 +439,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Throwable) {
                 "系统铃声"
             }
-            val current = Settings.extras(this)
-            Settings.saveExtras(
-                this,
-                current.copy(chimeSource = ChimeSource.SYSTEM, chimeUri = uri.toString(), chimeLabel = label)
-            )
-            val off = OffWorkSettingsStorage.load(this)
-            OffWorkSettingsStorage.save(
-                this,
-                off.copy(
-                    chimeEnabled = true,
-                    chimeSource = ChimeSource.SYSTEM,
-                    chimeUri = uri.toString(),
-                    chimeLabel = label
+            // 全局一份：双写存储并刷新两页「当前：xxx」
+            saveChimeState(
+                ChimeSectionState(
+                    enabled = true,
+                    source = ChimeSource.SYSTEM,
+                    uri = uri.toString(),
+                    label = label
                 )
             )
-            notifyServiceReload()
             statusView?.text = "提示音已设为：$label"
             // 读取系统铃声需要音频权限，缺失会导致播放回退成内置音
             ensureAudioReadPermission()
@@ -531,7 +456,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** 处理上下班提醒的铃声选择结果。 */
     /** 任意设置项变动：自动保存 + 通知服务重新排程。 */
     private fun onSettingChanged() {
         if (suppressAutoSave) return
@@ -1025,14 +949,150 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     class ChimeSectionView(
         val root: LinearLayout,
         val statusView: TextView,
-        val switch: Switch
+        val switch: Switch,
+        val refresh: () -> Unit
     )
+
+    /** 一页「音频」区的刷新入口。 */
+    class AudioSectionView(val refresh: () -> Unit)
+
+    /** 读取全局提示音状态（以报时存储为准，上下班存储与之同步）。 */
+    private fun loadChimeState(): ChimeSectionState {
+        val cur = Settings.extras(this)
+        return ChimeSectionState(
+            enabled = cur.chimeSource != ChimeSource.SILENT,
+            source = cur.chimeSource,
+            uri = cur.chimeUri,
+            label = cur.chimeLabel
+        )
+    }
+
+    /** 保存全局提示音：报时与上下班两处存储一起写，两页界面一起刷新。 */
+    private fun saveChimeState(state: ChimeSectionState) {
+        val source = Extras.resolveChimeSource(state.enabled, state.source)
+        val cur = Settings.extras(this)
+        Settings.saveExtras(
+            this,
+            cur.copy(chimeSource = source, chimeUri = state.uri, chimeLabel = state.label)
+        )
+        val off = OffWorkSettingsStorage.load(this)
+        OffWorkSettingsStorage.save(
+            this,
+            off.copy(
+                chimeEnabled = state.enabled,
+                chimeSource = source,
+                chimeUri = state.uri,
+                chimeLabel = state.label
+            )
+        )
+        refreshAudioSections()
+        notifyServiceReload()
+    }
+
+    /** 保存全局播报方式：两处存储一起写，两页界面一起刷新。 */
+    private fun saveDevicePolicy(policy: DevicePolicy) {
+        val cur = Settings.extras(this)
+        Settings.saveExtras(this, cur.copy(devicePolicy = policy))
+        val off = OffWorkSettingsStorage.load(this)
+        OffWorkSettingsStorage.save(this, off.copy(devicePolicy = policy))
+        refreshAudioSections()
+        onSettingChanged()
+    }
+
+    /**
+     * 对齐旧版本遗留的两处音频存量。
+     *
+     * 音频已合并为全局一份；若上下班存储与报时存储不一致
+     * （例如旧版上下班提示音默认关、报时默认开），以报时为准同步一次，
+     * 之后两页看到与实际播放的都是同一份设置。
+     */
+    private fun reconcileSharedAudioSettings() {
+        try {
+            val cur = Settings.extras(this)
+            val off = OffWorkSettingsStorage.load(this)
+            val synced = off.copy(
+                devicePolicy = cur.devicePolicy,
+                chimeEnabled = cur.chimeSource != ChimeSource.SILENT,
+                chimeSource = cur.chimeSource,
+                chimeUri = cur.chimeUri,
+                chimeLabel = cur.chimeLabel
+            )
+            if (synced != off) OffWorkSettingsStorage.save(this, synced)
+        } catch (_: Throwable) {
+            // 对齐失败不阻断界面，下次改动音频设置时仍会双写同步
+        }
+    }
+
+    /** 刷新两页「音频」区（播报方式、当前输出、提示音状态）。 */
+    private fun refreshAudioSections() {
+        audioSections.forEach { it.refresh() }
+    }
+
+    /**
+     * 构建一页的「音频」区：播报方式 + 提示音，默认折叠。
+     *
+     * 报时页与上下班页共用这一套实现、同一份全局设置：
+     * 任一页改动都会双写存储并刷新两页，不会出现两页不一致。
+     */
+    private fun buildAudioSection(parent: LinearLayout) {
+        val detail = LinearLayout(this)
+        detail.orientation = LinearLayout.VERTICAL
+        addDetailToggle(parent, detail, "音频", section = true)
+
+        addLabel(detail, "播报方式", 15f)
+        val deviceStatus = TextView(this)
+        deviceStatus.textSize = 12f
+        deviceStatus.setTextColor(secondaryTextColor())
+        deviceStatus.setPadding(0, dp(2), 0, dp(4))
+        detail.addView(deviceStatus)
+
+        val policyValues = DevicePolicy.values()
+        val spinner = Spinner(this).also { styleSpinner(it) }
+        spinner.adapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_dropdown_item, policyValues.map { it.label() }
+        )
+        spinner.setSelection(
+            policyValues.indexOf(Settings.extras(this).devicePolicy).coerceAtLeast(0)
+        )
+        var suppressSelection = true
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (suppressSelection) { suppressSelection = false; return }
+                saveDevicePolicy(policyValues[position])
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        detail.addView(spinner)
+
+        val chimeView = buildChimeSection(
+            parent = detail,
+            load = { loadChimeState() },
+            save = { saveChimeState(it) },
+            title = "提示音",
+            switchText = "播报前播放提示音",
+            pickerTitle = "选择提示音",
+            requestCode = REQUEST_PICK_CHIME
+        )
+
+        fun refresh() {
+            val cur = Settings.extras(this)
+            deviceStatus.text = describeOutput(cur.devicePolicy)
+            val target = policyValues.indexOf(cur.devicePolicy).coerceAtLeast(0)
+            if (spinner.selectedItemPosition != target) {
+                suppressSelection = true
+                spinner.setSelection(target)
+            }
+            chimeView.refresh()
+        }
+        deviceStatus.text = describeOutput(Settings.extras(this).devicePolicy)
+        audioSections.add(AudioSectionView { refresh() })
+    }
 
     /**
      * 构建一套通用的「铃声」设置区块。
      *
-     * 报时页与上下班提醒页此前各自实现了一份几乎相同的逻辑，
-     * 现在统一到这里，两处只需要提供「怎么读」和「怎么写」。
+     * 报时页与上下班提醒页共用同一实现；「当前：xxx」一行右侧是
+     * 播放按钮，点按即试听，不再单独占一整行按钮。
      */
     private fun buildChimeSection(
         parent: LinearLayout,
@@ -1045,10 +1105,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     ): ChimeSectionView {
         addLabel(parent, title, 15f)
 
+        val toggle = makeSwitch(parent, switchText, load().enabled)
+
+        // 「当前：xxx」+ 右侧播放按钮
+        val statusRow = LinearLayout(this)
+        statusRow.orientation = LinearLayout.HORIZONTAL
+        statusRow.gravity = Gravity.CENTER_VERTICAL
+        statusRow.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(2), 0, dp(4)) }
+
         val status = TextView(this)
         status.textSize = 12f
-        status.setPadding(0, dp(2), 0, dp(4))
-        parent.addView(status)
+        status.setTextColor(secondaryTextColor())
+        status.layoutParams = LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        )
+        statusRow.addView(status)
+
+        val play = Button(this)
+        play.text = "▶︎"
+        play.contentDescription = "试听铃声"
+        play.isAllCaps = false
+        play.textSize = 14f
+        play.setTextColor(0xFFFFFFFF.toInt())
+        play.background = roundedBg(accentColor(), 999)
+        play.minWidth = dp(44)
+        play.minHeight = dp(40)
+        play.setPadding(0, 0, 0, 0)
+        play.layoutParams = LinearLayout.LayoutParams(dp(44), dp(40)).apply {
+            setMargins(dp(8), 0, 0, 0)
+        }
+        play.setOnClickListener {
+            try {
+                val state = load()
+                val player = chimePlayer ?: ChimePlayer(applicationContext).also { chimePlayer = it }
+                player.play(state.source, state.uri, 0) {
+                    mainHandler.post {
+                        val problem = player.lastProblem
+                        statusView?.text = if (problem.isNullOrBlank()) {
+                            "铃声试听完成"
+                        } else {
+                            "已用内置提示音试听：$problem"
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                statusView?.text = "操作失败：${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+        statusRow.addView(play)
+        parent.addView(statusRow)
 
         val detail = LinearLayout(this)
         detail.orientation = LinearLayout.VERTICAL
@@ -1062,14 +1170,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> "不播放提示音"
         }
 
+        var suppressToggle = false
         fun refresh() {
             val state = load()
             status.text = "当前：" + describe(state)
+            play.visibility = if (state.enabled) View.VISIBLE else View.GONE
             detail.visibility = if (state.enabled) View.VISIBLE else View.GONE
+            if (toggle.isChecked != state.enabled) {
+                suppressToggle = true
+                toggle.isChecked = state.enabled
+                suppressToggle = false
+            }
         }
 
+        // 选择铃声 / 恢复内置：并排两个半宽按钮
+        val buttonRow = LinearLayout(this)
+        buttonRow.orientation = LinearLayout.HORIZONTAL
+        detail.addView(buttonRow)
+
         val pick = Button(this)
+        styleButton(pick)
         pick.text = "选择铃声"
+        pick.layoutParams = LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { setMargins(0, dp(6), dp(4), dp(6)) }
         pick.setOnClickListener {
             try {
                 val state = load()
@@ -1089,39 +1213,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 statusView?.text = "无法打开铃声选择器：${error.message}"
             }
         }
-        detail.addView(pick)
+        buttonRow.addView(pick)
 
-        // 注意：addButton 内部已经 parent.addView(button)，外层不能再包 addView
-        addButton(detail, "试听铃声") {
-            val state = load()
-            val player = chimePlayer ?: ChimePlayer(applicationContext).also { chimePlayer = it }
-            player.play(state.source, state.uri, 0) {
-                mainHandler.post {
-                    val problem = player.lastProblem
-                    statusView?.text = if (problem.isNullOrBlank()) {
-                        "铃声试听完成"
-                    } else {
-                        "已用内置提示音试听：$problem"
-                    }
-                }
+        val restore = Button(this)
+        styleButton(restore)
+        restore.text = "恢复内置提示音"
+        restore.layoutParams = LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { setMargins(dp(4), dp(6), 0, dp(6)) }
+        restore.setOnClickListener {
+            try {
+                val state = load()
+                save(state.copy(source = ChimeSource.DEFAULT, uri = "", label = ""))
+                refresh()
+            } catch (error: Throwable) {
+                statusView?.text = "操作失败：${error.message ?: error.javaClass.simpleName}"
             }
         }
+        buttonRow.addView(restore)
 
-        addButton(detail, "恢复内置提示音") {
-            val state = load()
-            save(state.copy(source = ChimeSource.DEFAULT, uri = "", label = ""))
-            refresh()
-        }
-
-        val toggle = makeSwitch(parent, switchText, load().enabled)
         toggle.setOnCheckedChangeListener { _, checked ->
+            if (suppressToggle) return@setOnCheckedChangeListener
             val state = load()
             save(state.copy(enabled = checked))
             refresh()
         }
 
         refresh()
-        return ChimeSectionView(detail, status, toggle)
+        return ChimeSectionView(detail, status, toggle) { refresh() }
     }
 
     /** 主题分隔线颜色：深色模式下用白透明，浅色模式下用黑透明。 */
@@ -1133,10 +1252,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     } catch (_: Throwable) {
         0x22000000
     }
-
-    /** 上下班提醒页的「当前输出设备」说明，与报时页共用同一套判定。 */
-    private fun currentOutputDescription(): String =
-        describeOutput(OffWorkSettingsStorage.load(this).devicePolicy)
 
     /**
      * 开始监听音频输出设备变化。
@@ -1175,16 +1290,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         deviceCallback = null
     }
 
-    /** 刷新输出设备显示。 */
+    /** 输出设备变化时刷新两页「音频」区的当前输出显示。 */
     private fun refreshAllDeviceStatus() {
-        refreshClockDeviceStatus()
-    }
-
-    /** 刷新报时页的「当前输出设备」显示。 */
-    private fun refreshClockDeviceStatus() {
-        val view = clockDeviceStatusRef ?: return
-        val extras = Settings.extras(this)
-        view.text = describeOutput(extras.devicePolicy)
+        refreshAudioSections()
     }
 
     /**

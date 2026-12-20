@@ -27,6 +27,89 @@ object BroadcastText {
         return sentences.joinToString("")
     }
 
+    /**
+     * 按用户设置的片段顺序拼装完整播报。
+     *
+     * 相邻的「当前时间/日期星期」合成一句（现在是…，…），
+     * 被天气/节气隔开时各自成句（现在是…。今天是…。）。
+     */
+    fun buildOrdered(
+        order: List<BroadcastSegment>,
+        clockPiece: String?,
+        datePiece: String?,
+        weatherSentence: String?,
+        solarTermSentence: String?
+    ): String {
+        val pieces = mapOf(
+            BroadcastSegment.CLOCK to clockPiece,
+            BroadcastSegment.DATE to datePiece,
+            BroadcastSegment.WEATHER to weatherSentence,
+            BroadcastSegment.SOLAR_TERM to solarTermSentence
+        )
+        val sentences = ArrayList<String>()
+        val timeGroup = ArrayList<Pair<BroadcastSegment, String>>()
+        fun flushTimeGroup() {
+            if (timeGroup.isEmpty()) return
+            val hasClock = timeGroup.any { it.first == BroadcastSegment.CLOCK }
+            val prefix = if (hasClock) "现在是" else "今天是"
+            sentences.add(ensureEnd(prefix + timeGroup.joinToString("，") { it.second }))
+            timeGroup.clear()
+        }
+        BroadcastSegment.normalize(order).forEach { segment ->
+            val piece = pieces[segment]?.takeIf { it.isNotBlank() } ?: return@forEach
+            when (segment) {
+                BroadcastSegment.CLOCK, BroadcastSegment.DATE -> timeGroup.add(segment to piece.trim())
+                BroadcastSegment.WEATHER, BroadcastSegment.SOLAR_TERM -> {
+                    flushTimeGroup()
+                    sentences.add(ensureEnd(piece))
+                }
+            }
+        }
+        flushTimeGroup()
+        return sentences.joinToString("")
+    }
+
+    /** 按开关与顺序组装完整播报（正式播报与试听共用）。 */
+    fun buildBroadcast(
+        time: ZonedDateTime,
+        extras: Extras,
+        weatherSentence: String?,
+        solarTermSentence: String?
+    ): String = buildOrdered(
+        order = extras.broadcastOrder,
+        clockPiece = clockPiece(time, extras),
+        datePiece = datePiece(time, extras),
+        weatherSentence = weatherSentence,
+        solarTermSentence = solarTermSentence
+    )
+
+    /** 当前时间片段，如「下午1点1分」；未开启时为 null。 */
+    fun clockPiece(time: ZonedDateTime, extras: Extras): String? {
+        if (!extras.timeEnabled || !extras.speakClock) return null
+        val minutePart = if (time.minute == 0) "整" else "${time.minute}分"
+        val hour12 = when {
+            time.hour == 0 -> 12
+            time.hour == 12 -> 12
+            time.hour > 12 -> time.hour - 12
+            else -> time.hour
+        }
+        val period = if (extras.speakPeriod) periodOf(time.hour) else ""
+        val hourPart = if (extras.speakPeriod) "${hour12}点" else "${time.hour}点"
+        return "${period}${hourPart}${minutePart}"
+    }
+
+    /** 日期星期片段，如「11月20日 星期五」；未开启时为 null。 */
+    fun datePiece(time: ZonedDateTime, extras: Extras): String? {
+        if (!extras.timeEnabled) return null
+        val pieces = ArrayList<String>(2)
+        if (extras.speakDate) pieces.add("${time.monthValue}月${time.dayOfMonth}日")
+        if (extras.speakWeekday) {
+            val weekday = weekdays.getOrElse(time.dayOfWeek.value - 1) { "" }
+            if (weekday.isNotEmpty()) pieces.add(weekday)
+        }
+        return pieces.takeIf { it.isNotEmpty() }?.joinToString(" ")
+    }
+
     /** 确保句子以中文句号结尾，避免 TTS 把两句连读成一个词。 */
     private fun ensureEnd(sentence: String): String {
         val trimmed = sentence.trim()
@@ -57,32 +140,9 @@ object BroadcastText {
      */
     fun timeSentence(time: ZonedDateTime, extras: Extras): String? {
         if (!extras.hasTimeContent) return null
-
-        val minutePart = if (time.minute == 0) "整" else "${time.minute}分"
-        val hour12 = when {
-            time.hour == 0 -> 12
-            time.hour == 12 -> 12
-            time.hour > 12 -> time.hour - 12
-            else -> time.hour
-        }
-
-        val pieces = ArrayList<String>(4)
-        if (extras.speakDate) pieces.add("${time.monthValue}月${time.dayOfMonth}日")
-        if (extras.speakWeekday) {
-            val weekday = weekdays.getOrElse(time.dayOfWeek.value - 1) { "" }
-            if (weekday.isNotEmpty()) pieces.add(weekday)
-        }
-        if (extras.speakClock) {
-            val period = if (extras.speakPeriod) periodOf(time.hour) else ""
-            val hourPart = if (extras.speakPeriod) "${hour12}点" else "${time.hour}点"
-            pieces.add("${period}${hourPart}${minutePart}")
-        }
-
+        val pieces = listOfNotNull(datePiece(time, extras), clockPiece(time, extras))
         if (pieces.isEmpty()) return null
-
-        val body = pieces.joinToString(" ")
-        // 只有时间本体时用「现在是」，否则用「现在是」+ 日期等
-        return "现在是${body}"
+        return "现在是" + pieces.joinToString(" ")
     }
 
     /**

@@ -129,6 +129,51 @@ class BroadcastTextTest {
         assertEquals("现在是下午1点1分。天气，多云。", BroadcastText.build("现在是下午1点1分。", "天气，多云。", null))
     }
 
+    // ---------- 播报顺序 ----------
+
+    @Test fun clockBeforeDateOrder() {
+        val extras = Extras(
+            broadcastOrder = listOf(
+                BroadcastSegment.CLOCK, BroadcastSegment.DATE,
+                BroadcastSegment.WEATHER, BroadcastSegment.SOLAR_TERM
+            )
+        )
+        val text = BroadcastText.buildBroadcast(
+            time("2026-11-20T13:01:00"), extras, "天气，多云", null
+        )
+        assertEquals("现在是下午1点1分，11月20日 星期五。天气，多云。", text)
+    }
+
+    @Test fun defaultOrderIsDateBeforeClock() {
+        val text = BroadcastText.buildBroadcast(
+            time("2026-11-20T13:01:00"), Extras(), "天气，多云", "明天是小雪"
+        )
+        assertEquals("现在是11月20日 星期五，下午1点1分。天气，多云。明天是小雪。", text)
+    }
+
+    @Test fun weatherBetweenClockAndDateSplitsSentences() {
+        val extras = Extras(
+            broadcastOrder = listOf(
+                BroadcastSegment.CLOCK, BroadcastSegment.WEATHER,
+                BroadcastSegment.DATE, BroadcastSegment.SOLAR_TERM
+            )
+        )
+        val text = BroadcastText.buildBroadcast(
+            time("2026-11-20T13:01:00"), extras, "天气，多云", null
+        )
+        assertEquals("现在是下午1点1分。天气，多云。今天是11月20日 星期五。", text)
+    }
+
+    @Test fun normalizeOrderFillsMissingSegments() {
+        assertEquals(
+            listOf(
+                BroadcastSegment.CLOCK, BroadcastSegment.DATE,
+                BroadcastSegment.WEATHER, BroadcastSegment.SOLAR_TERM
+            ),
+            BroadcastSegment.normalize(listOf(BroadcastSegment.CLOCK, BroadcastSegment.CLOCK))
+        )
+    }
+
     @Test fun simpleWeatherSentenceWrapsText() {
         assertEquals("天气，多云，气温 12 摄氏度", BroadcastText.simpleWeatherSentence("多云，气温 12 摄氏度"))
     }

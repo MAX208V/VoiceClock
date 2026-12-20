@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.util.Log
@@ -296,14 +295,13 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
         extras: Extras,
         weatherFallback: String? = null
     ): String {
-        val timeSentence = BroadcastText.timeSentence(now, extras)
         val weatherSentence = BroadcastText.weatherSentence(
             weather,
             extras,
             extras.placeName.takeIf { it.isNotBlank() }
         ) ?: weatherFallback
         val termSentence = if (extras.solarTermEnabled) solarTerm(extras, now) else null
-        return BroadcastText.build(timeSentence, weatherSentence, termSentence)
+        return BroadcastText.buildBroadcast(now, extras, weatherSentence, termSentence)
     }
 
     private fun solarTerm(extras: Extras, now: ZonedDateTime): String? {
@@ -419,20 +417,14 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
         val detail = problem ?: if (!ready) "正在准备中文语音；如无声音请检查系统语音设置"
         else "下次：$nextText"
         val modeIndex = schedule.mode.coerceIn(0, Schedule.modes.size - 1)
-        val style = Notification.BigTextStyle()
-            .bigText("${Schedule.modes[modeIndex]} · $detail")
         val builder = Notification.Builder(this, "voice_clock")
             .setContentTitle("语音报时已开启")
             .setContentText(detail)
-            .setStyle(style)
+            .setStyle(Notification.BigTextStyle().bigText("${Schedule.modes[modeIndex]} · $detail"))
             .setContentIntent(pending)
             .setOngoing(true)
-        // 通知图标跟随设置里选中的应用图标变体同步切换；
-        // 展开态默认隐藏大图标，显式设置后展开也能看到变体全图
-        val largeIcon = AppIcon.applyToNotification(this, builder)
-        if (largeIcon != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            style.setBigLargeIcon(largeIcon)
-        }
+        // 通知图标跟随设置里选中的应用图标变体同步切换
+        AppIcon.applyToNotification(this, builder)
         return builder.build()
     }
 

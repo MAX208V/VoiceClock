@@ -107,6 +107,12 @@ data class TimeRange(
     /** 提前多少分钟提醒休息（0 表示不提前）。 */
     val advanceBreakMinutes: Int = 5,
     /**
+     * 阶梯提前提醒的分钟列表（如 [30, 15, 5] 表示提前 30/15/5 分钟各提醒一次，
+     * 上班/下班/休息统一使用，支持自定义任意分钟）。
+     * 为空时回退到旧的单值字段（advanceStartMinutes 等），兼容旧数据与旧测试构造。
+     */
+    val advanceMinutesList: List<Int> = emptyList(),
+    /**
      * 自定义休息区间（分钟，从 0 点起算）。
      * 为空表示按相邻时段之间的自然间隙休息。
      */
@@ -131,6 +137,28 @@ data class TimeRange(
     fun label(): String = String.format(
         java.util.Locale.US, "%02d:%02d–%02d:%02d", startHour, startMinute, endHour, endMinute
     )
+
+    /**
+     * 实际生效的提前分钟列表（降序、去重、1..上限）。
+     *
+     * 阶梯列表非空时用列表；为空时按旧单值字段回退，
+     * 保证旧版本存量（只有一个提前分钟）行为不变。
+     */
+    fun effectiveAdvanceMinutes(legacyEnabled: Boolean, legacyMinutes: Int): List<Int> {
+        val ladder = normalizeAdvanceMinutes(advanceMinutesList)
+        if (ladder.isNotEmpty()) return ladder
+        return if (legacyEnabled && legacyMinutes > 0) {
+            listOf(legacyMinutes.coerceAtMost(MAX_ADVANCE_MINUTES))
+        } else {
+            emptyList()
+        }
+    }
+
+    companion object {
+        /** 规范化阶梯分钟：只留 1..上限、去重、降序。 */
+        fun normalizeAdvanceMinutes(values: List<Int>): List<Int> =
+            values.filter { it in 1..MAX_ADVANCE_MINUTES }.distinct().sortedDescending()
+    }
 }
 
 /** 一次待触发的提醒。 */
@@ -218,19 +246,22 @@ data class OffWorkSettings(
 
                 // 上班前 / 上班到点：受「上班提醒」总开关约束
                 if (range.remindWorkStart) {
-                    if (range.remindBeforeStart && range.advanceStartMinutes > 0) {
-                        add(result, now, start.minusMinutes(range.advanceStartMinutes.toLong()),
-                            ReminderKind.BEFORE_START, range.advanceStartMinutes)
-                    }
+                    // 阶梯提前：列表里每一档各提醒一次（如提前 30/15/5 分钟）
+                    range.effectiveAdvanceMinutes(range.remindBeforeStart, range.advanceStartMinutes)
+                        .forEach { minutes ->
+                            add(result, now, start.minusMinutes(minutes.toLong()),
+                                ReminderKind.BEFORE_START, minutes)
+                        }
                     if (range.remindOnStart) add(result, now, start, ReminderKind.ON_START)
                 }
 
                 // 下班前：受「下班提醒」总开关约束
                 if (range.remindWorkEnd) {
-                    if (range.remindBeforeEnd && range.advanceEndMinutes > 0) {
-                        add(result, now, end.minusMinutes(range.advanceEndMinutes.toLong()),
-                            ReminderKind.BEFORE_END, range.advanceEndMinutes)
-                    }
+                    range.effectiveAdvanceMinutes(range.remindBeforeEnd, range.advanceEndMinutes)
+                        .forEach { minutes ->
+                            add(result, now, end.minusMinutes(minutes.toLong()),
+                                ReminderKind.BEFORE_END, minutes)
+                        }
                     if (range.remindOnEnd) add(result, now, end, ReminderKind.ON_END)
                 }
 
@@ -238,20 +269,22 @@ data class OffWorkSettings(
                 if (range.hasCustomBreak) {
                     val breakStart = minuteOfDay(day, range.breakStartMinuteOfDay)
                     val breakEnd = minuteOfDay(day, range.breakEndMinuteOfDay)
-                    if (range.remindBeforeBreak && range.advanceBreakMinutes > 0) {
-                        add(result, now, breakStart.minusMinutes(range.advanceBreakMinutes.toLong()),
-                            ReminderKind.BEFORE_BREAK, range.advanceBreakMinutes)
-                    }
+                    range.effectiveAdvanceMinutes(range.remindBeforeBreak, range.advanceBreakMinutes)
+                        .forEach { minutes ->
+                            add(result, now, breakStart.minusMinutes(minutes.toLong()),
+                                ReminderKind.BEFORE_BREAK, minutes)
+                        }
                     if (range.remindBreakStart) add(result, now, breakStart, ReminderKind.BREAK_START)
                     if (range.remindBreakEnd) add(result, now, breakEnd, ReminderKind.BREAK_END)
                 } else if (!anyCustomBreak) {
                     // 自然间隙：这一段的结束 → 休息开始；下一段的开始 → 休息结束。
                     // 只要任一时刻段自定义了休息时间，就整体改用自定义，避免两套规则叠加出重复提醒。
                     if (hasBreakAfter[index]) {
-                        if (range.remindBeforeBreak && range.advanceBreakMinutes > 0) {
-                            add(result, now, end.minusMinutes(range.advanceBreakMinutes.toLong()),
-                                ReminderKind.BEFORE_BREAK, range.advanceBreakMinutes)
-                        }
+                        range.effectiveAdvanceMinutes(range.remindBeforeBreak, range.advanceBreakMinutes)
+                            .forEach { minutes ->
+                                add(result, now, end.minusMinutes(minutes.toLong()),
+                                    ReminderKind.BEFORE_BREAK, minutes)
+                            }
                         if (range.remindBreakStart) add(result, now, end, ReminderKind.BREAK_START)
                     }
                     if (index > 0 && range.remindBreakEnd) {
@@ -422,11 +455,14 @@ object OffWorkSettingsStorage {
         r.breakStartMinuteOfDay,
         r.breakEndMinuteOfDay,
         if (r.remindBeforeBreak) 1 else 0,
-        r.advanceBreakMinutes
+        r.advanceBreakMinutes,
+        // 阶梯提前分钟列表，以 '.' 分隔（如 30.15.5）；旧版本解码会忽略此字段
+        TimeRange.normalizeAdvanceMinutes(r.advanceMinutesList).joinToString(".")
     ).joinToString(",")
 
     private fun decodeRange(text: String): TimeRange? {
-        val v = text.split(',').mapNotNull { it.trim().toIntOrNull() }
+        val parts = text.split(',')
+        val v = parts.mapNotNull { it.trim().toIntOrNull() }
         if (v.size < 13) return null
         return TimeRange(
             startHour = v[0].coerceIn(0, 23),
@@ -448,7 +484,12 @@ object OffWorkSettingsStorage {
             breakStartMinuteOfDay = v.getOrNull(15) ?: -1,
             breakEndMinuteOfDay = v.getOrNull(16) ?: -1,
             remindBeforeBreak = v.getOrNull(17)?.let { it == 1 } ?: false,
-            advanceBreakMinutes = (v.getOrNull(18) ?: 5).coerceIn(0, MAX_ADVANCE_MINUTES)
+            advanceBreakMinutes = (v.getOrNull(18) ?: 5).coerceIn(0, MAX_ADVANCE_MINUTES),
+            // 阶梯列表在第 20 个字段（'.' 分隔）；旧数据没有此字段时为空、回退单值
+            advanceMinutesList = TimeRange.normalizeAdvanceMinutes(
+                parts.getOrNull(19)?.split('.')?.mapNotNull { it.trim().toIntOrNull() }
+                    ?: emptyList()
+            )
         )
     }
 

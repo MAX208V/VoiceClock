@@ -166,8 +166,7 @@ object AppIcon {
      * 大图标渲染失败时只保留小图标，不影响通知发出。
      */
     /**
-     * 同上，并返回大图标位图（渲染失败为 null），
-     * 供带 BigTextStyle 的通知设置展开态大图标（展开默认隐藏大图标）。
+     * 同上，并返回大图标位图（渲染失败为 null）。
      */
     fun applyToNotification(context: Context, builder: Notification.Builder): Bitmap? {
         // 优先用用户点选保存的变体，避免组件状态未同步时通知仍是旧图标

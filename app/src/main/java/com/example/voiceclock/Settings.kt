@@ -12,6 +12,30 @@ import java.time.ZonedDateTime
  */
 enum class ChimeSource { DEFAULT, SYSTEM, SILENT }
 
+/** 播报片段，可由用户调整先后顺序（例如先报当前时间、再报日期）。 */
+enum class BroadcastSegment {
+    CLOCK, DATE, WEATHER, SOLAR_TERM;
+
+    fun label(): String = when (this) {
+        CLOCK -> "当前时间"
+        DATE -> "日期星期"
+        WEATHER -> "天气"
+        SOLAR_TERM -> "节气"
+    }
+
+    companion object {
+        /** 默认顺序：日期星期 → 当前时间 → 天气 → 节气（与旧版本一致）。 */
+        val DEFAULT_ORDER = listOf(DATE, CLOCK, WEATHER, SOLAR_TERM)
+
+        /** 去重并补齐缺失片段，保证四段齐全、顺序合法。 */
+        fun normalize(order: List<BroadcastSegment>): List<BroadcastSegment> {
+            val result = order.distinct().toMutableList()
+            DEFAULT_ORDER.forEach { if (it !in result) result.add(it) }
+            return result
+        }
+    }
+}
+
 /**
  * 播报内容的细粒度开关。
  *
@@ -35,6 +59,8 @@ data class Extras(
     val speakPrecipitation: Boolean = true,
     // ---- 节气 ----
     val solarTermEnabled: Boolean = true,
+    /** 播报片段顺序（当前时间/日期星期/天气/节气）。 */
+    val broadcastOrder: List<BroadcastSegment> = BroadcastSegment.DEFAULT_ORDER,
     // ---- 定位与音频 ----
     val autoLocate: Boolean = true,
     val duckOthers: Boolean = true,
@@ -144,6 +170,10 @@ object Settings {
             speakApparent = p.getBoolean("speakApparent", true),
             speakPrecipitation = p.getBoolean("speakPrecipitation", true),
             solarTermEnabled = p.getBoolean("solarTermEnabled", true),
+            broadcastOrder = BroadcastSegment.normalize(
+                (p.getString("broadcastOrder", "") ?: "")
+                    .split(',').mapNotNull { runCatching { BroadcastSegment.valueOf(it.trim()) }.getOrNull() }
+            ),
             autoLocate = p.getBoolean("autoLocate", true),
             duckOthers = p.getBoolean("duckOthers", true),
             devicePolicy = runCatching {
@@ -175,6 +205,10 @@ object Settings {
             .putBoolean("speakApparent", extras.speakApparent)
             .putBoolean("speakPrecipitation", extras.speakPrecipitation)
             .putBoolean("solarTermEnabled", extras.solarTermEnabled)
+            .putString(
+                "broadcastOrder",
+                BroadcastSegment.normalize(extras.broadcastOrder).joinToString(",") { it.name }
+            )
             .putBoolean("autoLocate", extras.autoLocate)
             .putBoolean("duckOthers", extras.duckOthers)
             .putString("clock_devicePolicy", extras.devicePolicy.name)

@@ -12,8 +12,8 @@ import java.time.ZonedDateTime
 object OffWorkScheduler {
     /** 一次最多登记几个闹钟。太多会被系统限制，够覆盖接下来几次提醒即可。 */
     private const val TAG = "OffWorkScheduler"
-    /** 一次最多登记几个闹钟。 */
-    private const val MAX_ALARMS = 4
+    /** 一次最多登记几个闹钟（阶梯提醒多档 + 多时段，需要比单档时更多）。 */
+    private const val MAX_ALARMS = 12
     private const val PREFS = "off_work_settings"
     private const val KEY_SCHEDULED = "scheduled_keys"
 

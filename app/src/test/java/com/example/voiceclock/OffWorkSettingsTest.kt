@@ -398,6 +398,57 @@ class OffWorkSettingsTest {
         assertEquals(47, beforeEnd.at.minute)
     }
 
+    @Test fun ladderAdvanceRemindsAtEachStep() {
+        // 阶梯提醒：提前 30/15/5 分钟各一次，含自定义档位
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 18, 0,
+                remindWorkStart = true, remindOnStart = true,
+                remindBeforeStart = true, remindBeforeEnd = true,
+                advanceMinutesList = listOf(5, 30, 15, 15))),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val reminders = settings.upcomingReminders(date("2026-11-27T07:00:00"), days = 0)
+        val beforeStart = reminders.filter { it.kind == ReminderKind.BEFORE_START }
+        assertEquals(listOf(30, 15, 5), beforeStart.map { it.minutes })
+        assertEquals(listOf("08:30", "08:45", "08:55"),
+            beforeStart.map { "%02d:%02d".format(it.at.hour, it.at.minute) })
+        val beforeEnd = reminders.filter { it.kind == ReminderKind.BEFORE_END }
+        assertEquals(listOf(30, 15, 5), beforeEnd.map { it.minutes })
+    }
+
+    @Test fun customAdvanceMinutesInLadder() {
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 18, 0,
+                remindWorkEnd = true, remindBeforeEnd = true,
+                advanceMinutesList = listOf(47, 7))),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        val beforeEnd = settings.upcomingReminders(date("2026-11-27T07:00:00"), days = 0)
+            .filter { it.kind == ReminderKind.BEFORE_END }
+        assertEquals(listOf(47, 7), beforeEnd.map { it.minutes })
+        assertEquals("17:13", "%02d:%02d".format(beforeEnd[0].at.hour, beforeEnd[0].at.minute))
+    }
+
+    @Test fun encodeDecodeKeepsLadderAdvance() {
+        val origin = TimeRange(9, 0, 18, 0,
+            remindBeforeStart = true, remindBeforeEnd = true, remindBeforeBreak = true,
+            advanceStartMinutes = 30, advanceEndMinutes = 30, advanceBreakMinutes = 30,
+            advanceMinutesList = listOf(30, 15, 5))
+        val back = OffWorkSettingsStorage.decodeRangeForTest(
+            OffWorkSettingsStorage.encodeRangeForTest(origin)
+        )
+        assertEquals(origin, back)
+    }
+
+    @Test fun legacySingleAdvanceStillWorksWithoutLadder() {
+        val range = TimeRange(9, 0, 18, 0,
+            remindBeforeEnd = true, advanceEndMinutes = 13)
+        assertEquals(listOf(13), range.effectiveAdvanceMinutes(true, 13))
+        assertEquals(emptyList<Int>(), range.effectiveAdvanceMinutes(false, 13))
+    }
+
     @Test fun beforeBreakText() {
         assertEquals("还有 8 分钟休息", ReminderKind.BEFORE_BREAK.text(8))
     }

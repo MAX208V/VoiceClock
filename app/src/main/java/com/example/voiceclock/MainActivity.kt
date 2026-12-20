@@ -68,6 +68,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val offWorkDayChecks = ArrayList<CheckBox>()
     // 播报内容
     private var timeSwitch: Switch? = null
+    private var broadcastOrderContainer: LinearLayout? = null
     private var toggleButton: Button? = null
 
     private val dayChecks = ArrayList<CheckBox>()
@@ -279,6 +280,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             refreshPreview()
         }
         solarTermSwitch = makeSwitch(root, "二十四节气", extras.solarTermEnabled)
+
+        // 播报顺序：四段可任意排，例如先报当前时间、再报日期星期
+        addLabel(root, "播报顺序", 15f)
+        addLabel(root, "用 ↑↓ 调整先后，试听播报会按新顺序念。", 13f)
+        broadcastOrderContainer = LinearLayout(this)
+        broadcastOrderContainer?.orientation = LinearLayout.VERTICAL
+        root.addView(broadcastOrderContainer)
+        rebuildBroadcastOrderRows()
 
         // ---------- 下班提醒 ----------
         addLabel(offRoot, "上下班提醒", 28f)
@@ -776,6 +785,67 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ---------- 上下班提醒：时段列表 ----------
 
     /** 时间段有变化后重新渲染整个列表（表单逻辑简单，重建比局部更新更可靠）。 */
+    /** 播报顺序行：每段一行，↑↓ 与相邻段交换，改动即保存。 */
+    private fun rebuildBroadcastOrderRows() {
+        val container = broadcastOrderContainer ?: return
+        container.removeAllViews()
+        val order = BroadcastSegment.normalize(Settings.extras(this).broadcastOrder)
+        order.forEachIndexed { index, segment ->
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.background = roundedBg(cardColor(), 14, themeDividerColor())
+            row.setPadding(dp(14), dp(6), dp(8), dp(6))
+            row.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, dp(3), 0, dp(3)) }
+
+            val label = TextView(this)
+            label.text = "${index + 1}. ${segment.label()}"
+            label.textSize = 15f
+            label.setTextColor(primaryTextColor())
+            label.layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            row.addView(label)
+
+            fun moveButton(text: String, enabled: Boolean, delta: Int): Button {
+                val button = Button(this)
+                button.text = text
+                button.contentDescription = if (delta < 0) "上移${segment.label()}" else "下移${segment.label()}"
+                button.isAllCaps = false
+                button.textSize = 16f
+                button.setTextColor(if (enabled) accentColor() else secondaryTextColor())
+                button.background = null
+                button.minWidth = dp(44)
+                button.minHeight = dp(44)
+                button.setPadding(0, 0, 0, 0)
+                button.isEnabled = enabled
+                button.setOnClickListener {
+                    val current = BroadcastSegment.normalize(
+                        Settings.extras(this@MainActivity).broadcastOrder
+                    ).toMutableList()
+                    val from = current.indexOf(segment)
+                    val to = from + delta
+                    if (from < 0 || to !in current.indices) return@setOnClickListener
+                    val moved = current.removeAt(from)
+                    current.add(to, moved)
+                    val extras = Settings.extras(this@MainActivity)
+                    Settings.saveExtras(this@MainActivity, extras.copy(broadcastOrder = current))
+                    rebuildBroadcastOrderRows()
+                    onSettingChanged()
+                    statusView?.text =
+                        "播报顺序：" + current.joinToString(" → ") { it.label() }
+                }
+                return button
+            }
+            row.addView(moveButton("↑", index > 0, -1))
+            row.addView(moveButton("↓", index < order.lastIndex, 1))
+            container.addView(row)
+        }
+    }
+
     private fun rebuildOffWorkRanges() {
         val container = offWorkRangeContainer ?: return
         container.removeAllViews()
@@ -858,40 +928,109 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         card.addView(timeRow)
 
-        // 提前提醒：一个选择统一管上班/下班/休息
-        addLabel(card, "提前提醒", 15f)
-        val advanceOptions = listOf(0, 5, 10, 15, 30)
-        val advanceSpinner = Spinner(this).also { styleSpinner(it) }
-        advanceSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            advanceOptions.map { if (it == 0) "不提前" else "提前 $it 分钟" }
+        // 提前提醒：阶梯多选（可同时选多档）+ 自定义分钟，上班/下班/休息统一
+        addLabel(card, "提前提醒（可多选）", 15f)
+        addLabel(card, "选多档即阶梯提醒，如提前 30、15、5 分钟各提醒一次；不选则不提前。", 13f)
+        // 当前生效档位：阶梯列表优先，旧单值存量合并展示
+        val selectedAdvance = (
+            TimeRange.normalizeAdvanceMinutes(range.advanceMinutesList).takeIf { it.isNotEmpty() }
+                ?: listOfNotNull(
+                    range.advanceStartMinutes.takeIf { range.remindBeforeStart && it > 0 },
+                    range.advanceEndMinutes.takeIf { range.remindBeforeEnd && it > 0 },
+                    range.advanceBreakMinutes.takeIf { range.remindBeforeBreak && it > 0 }
+                )
+            ).let { TimeRange.normalizeAdvanceMinutes(it) }
+
+        fun applyAdvanceList(values: List<Int>) {
+            val ladder = TimeRange.normalizeAdvanceMinutes(values)
+            updateRange(index) {
+                it.copy(
+                    advanceMinutesList = ladder,
+                    // 同步旧单值字段：旧版本/回退路径至少保留最大一档
+                    remindBeforeStart = ladder.isNotEmpty(),
+                    remindBeforeEnd = ladder.isNotEmpty(),
+                    remindBeforeBreak = ladder.isNotEmpty(),
+                    advanceStartMinutes = ladder.firstOrNull() ?: it.advanceStartMinutes,
+                    advanceEndMinutes = ladder.firstOrNull() ?: it.advanceEndMinutes,
+                    advanceBreakMinutes = ladder.firstOrNull() ?: it.advanceBreakMinutes,
+                    remindWorkStart = it.remindOnStart || ladder.isNotEmpty(),
+                    remindWorkEnd = it.remindOnEnd || ladder.isNotEmpty()
+                )
+            }
+        }
+
+        val chipValues = TimeRange.normalizeAdvanceMinutes(
+            listOf(60, 30, 15, 10, 5, 1) + selectedAdvance
         )
-        val currentAdvance = if (range.remindBeforeStart) range.advanceStartMinutes else 0
-        advanceSpinner.setSelection(
-            advanceOptions.indexOf(currentAdvance).let { if (it >= 0) it else 1 }
-        )
-        var advanceSuppress = true
-        advanceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (advanceSuppress) { advanceSuppress = false; return }
-                val minutes = advanceOptions[position]
-                updateRange(index, rebuild = false) {
-                    it.copy(
-                        remindBeforeStart = minutes > 0,
-                        remindBeforeEnd = minutes > 0,
-                        remindBeforeBreak = minutes > 0,
-                        advanceStartMinutes = if (minutes > 0) minutes else it.advanceStartMinutes,
-                        advanceEndMinutes = if (minutes > 0) minutes else it.advanceEndMinutes,
-                        advanceBreakMinutes = if (minutes > 0) minutes else it.advanceBreakMinutes,
-                        remindWorkStart = it.remindOnStart || minutes > 0,
-                        remindWorkEnd = it.remindOnEnd || minutes > 0
+        chipValues.chunked(4).forEach { rowValues ->
+            val chipRow = LinearLayout(this)
+            chipRow.orientation = LinearLayout.HORIZONTAL
+            rowValues.forEach { minutes ->
+                val selected = minutes in selectedAdvance
+                val chip = Button(this)
+                chip.text = "${minutes}分钟前"
+                chip.isAllCaps = false
+                chip.textSize = 14f
+                chip.minHeight = dp(42)
+                chip.setPadding(dp(4), dp(6), dp(4), dp(6))
+                if (selected) {
+                    chip.background = roundedBg(accentColor(), 999)
+                    chip.setTextColor(0xFFFFFFFF.toInt())
+                    chip.setTypeface(null, Typeface.BOLD)
+                } else {
+                    chip.background = roundedBg(cardColor(), 999, themeDividerColor())
+                    chip.setTextColor(primaryTextColor())
+                }
+                chip.layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
+                chip.setOnClickListener {
+                    applyAdvanceList(
+                        if (selected) selectedAdvance - minutes else selectedAdvance + minutes
                     )
                 }
+                chipRow.addView(chip)
             }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            // 不足 4 个时补空位，保持 chip 等宽
+            repeat(4 - rowValues.size) {
+                val spacer = View(this)
+                spacer.layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
+                chipRow.addView(spacer)
+            }
+            card.addView(chipRow)
         }
-        card.addView(advanceSpinner)
+
+        // 自定义提前分钟：输入任意 1..180，添加为一档
+        val customRow = LinearLayout(this)
+        customRow.orientation = LinearLayout.HORIZONTAL
+        customRow.gravity = Gravity.CENTER_VERTICAL
+        val customInput = EditText(this)
+        styleEdit(customInput)
+        customInput.hint = "自定义分钟（1-${MAX_ADVANCE_MINUTES}）"
+        customInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        customInput.layoutParams = LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { setMargins(0, dp(6), dp(4), dp(6)) }
+        customRow.addView(customInput)
+        val customAdd = Button(this)
+        styleButton(customAdd)
+        customAdd.text = "添加"
+        customAdd.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(dp(4), dp(6), 0, dp(6)) }
+        customAdd.setOnClickListener {
+            val minutes = customInput.text.toString().trim().toIntOrNull()
+            if (minutes == null || minutes !in 1..MAX_ADVANCE_MINUTES) {
+                statusView?.text = "请输入 1-${MAX_ADVANCE_MINUTES} 之间的分钟数"
+            } else {
+                applyAdvanceList(selectedAdvance + minutes)
+            }
+        }
+        customRow.addView(customAdd)
+        card.addView(customRow)
 
         // 到点提醒：上班 / 下班 / 休息
         val onStart = makeSwitch(card, "上班到点提醒", range.remindOnStart)
@@ -1706,7 +1845,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun buildPreviewText(): String {
         val now = ZonedDateTime.now()
         val extras = Settings.extras(this)
-        val timeSentence = BroadcastText.timeSentence(now, extras)
         // 试听时没有天气对象，用已缓存的文本拼接（缓存本身是完整描述）
         val weatherSentence = if (extras.hasWeatherContent) {
             val cached = Settings.cachedWeather(this)
@@ -1720,7 +1858,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Throwable) {
             null
         }
-        return BroadcastText.build(timeSentence, weatherSentence, termSentence)
+        return BroadcastText.buildBroadcast(now, extras, weatherSentence, termSentence)
     }
 
     private fun refreshPreview() {

@@ -39,14 +39,28 @@ jobs:
         continue-on-error: true
         run: ./gradlew assembleDebug --stacktrace --console=plain 2>&1 | tee assemble.log
 
-      - name: Upload debug APK
-        if: steps.assemble.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: voiceclock-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
+      # 直接把 APK 文件发布到滚动的 latest Release，可直接下载 .apk，
+      # 不再用 upload-artifact（那会打包成 zip）。PR 构建不发布。
+      - name: Publish APK file to latest release
+        id: publish
+        if: steps.assemble.outcome == 'success' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk voiceclock-debug.apk
+          ls -lh voiceclock-debug.apk
+          notes="自动构建 · commit $GITHUB_SHA · run $GITHUB_RUN_ID"
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest voiceclock-debug.apk --clobber
+            gh release edit latest --title "VoiceClock 最新构建" --notes "$notes"
+          else
+            gh release create latest voiceclock-debug.apk \
+              --target "$GITHUB_SHA" \
+              --title "VoiceClock 最新构建" \
+              --notes "$notes" \
+              --prerelease
+          fi
+          echo "APK 直链: https://github.com/$GITHUB_REPOSITORY/releases/download/latest/voiceclock-debug.apk"
 
       - name: Static check - no duplicate addView of self-adding factory
         run: |
@@ -94,7 +108,7 @@ jobs:
           done
           find app/build/test-results -name '*.xml' -exec cp {} /tmp/report/ \; 2>/dev/null || true
           cd /tmp/report
-          echo "run=$GITHUB_RUN_ID verify=${{ steps.verify.outcome }} sha=$GITHUB_SHA" > STATUS.txt
+          echo "run=$GITHUB_RUN_ID verify=${{ steps.verify.outcome }} publish=${{ steps.publish.outcome }} sha=$GITHUB_SHA" > STATUS.txt
           git init -q
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

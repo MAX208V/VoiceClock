@@ -409,6 +409,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         updateToggleButton()
         showStatus(if (Settings.enabled(this)) "报时已开启" else "当前未开启")
+        // 打开应用时对齐一次常驻通知图标（旧版切换未生效时更新后自动同步）
+        refreshNotificationIcon()
 
         try {
             tts = TextToSpeech(this, this)
@@ -1517,6 +1519,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * 应用图标切换区：每个变体一行（预览图 + 单选），点选立即切换桌面图标。
      * 当前选中项以系统组件启用状态为准（AppIcon.current），不只看本地记录。
      */
+    /** 让常驻通知按当前图标变体刷新（不重置排程）；报时未开启时无通知可刷。 */
+    private fun refreshNotificationIcon() {
+        try {
+            if (Settings.enabled(this)) {
+                startService(
+                    Intent(this, ClockService::class.java)
+                        .setAction(ClockService.REFRESH_NOTIFICATION)
+                )
+            }
+        } catch (_: Throwable) {
+            // 通知下次更新时也会同步，不阻断界面
+        }
+    }
+
     private fun buildIconSection(root: LinearLayout) {
         val current = AppIcon.current(this)
         val iconDetail = LinearLayout(this)
@@ -1566,18 +1582,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         iconToggle.tag = "应用图标 · ${variant.label}"
                         iconToggle.text = "应用图标 · ${variant.label}  −"
                         // 常驻通知图标同步刷新（不重置排程）
-                        try {
-                            if (Settings.enabled(this)) {
-                                startService(
-                                    Intent(this, ClockService::class.java)
-                                        .setAction(ClockService.REFRESH_NOTIFICATION)
-                                )
-                            }
-                        } catch (_: Throwable) {
-                            // 通知下次更新时也会同步，不阻断切换
-                        }
+                        refreshNotificationIcon()
                         statusView?.text =
-                            "桌面图标已切换为「${variant.label}」。" +
+                            "桌面与通知图标已切换为「${variant.label}」。" +
                                 "若桌面没立刻变化，稍等片刻或重启启动器；" +
                                 "旧快捷方式失效时从应用抽屉重新添加。"
                     } else {

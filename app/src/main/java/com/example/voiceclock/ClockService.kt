@@ -112,7 +112,11 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
             return try {
                 schedule = Settings.load(this)
                 next = ClockAlarms.next(this)
-                startForeground(1, notification())
+                val updated = notification()
+                startForeground(1, updated)
+                // 同 ID notify 是更新已显示通知的可靠路径（个别机型只调
+                // startForeground 不刷新已挂出的通知图标）
+                getSystemService(NotificationManager::class.java).notify(1, updated)
                 START_STICKY
             } catch (_: Throwable) {
                 START_STICKY

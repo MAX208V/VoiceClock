@@ -38,6 +38,27 @@ class AppIconTest {
         assertEquals("dark", AppIcon.resolveCurrent(states).key)
     }
 
+    @Test fun savedVariantResolvesByKey() {
+        AppIcon.variants.forEach { variant ->
+            assertEquals(variant.key, AppIcon.resolveSaved(variant.key)?.key)
+        }
+        assertEquals(null, AppIcon.resolveSaved(null))
+        assertEquals(null, AppIcon.resolveSaved("unknown"))
+    }
+
+    @Test fun notificationAccentDistinguishesVariants() {
+        // 小图标剪影各变体相同，下拉通知靠强调色区分深墨/白底与两种透明底
+        val byKey = AppIcon.variants.associateBy { it.key }
+        assertTrue(
+            byKey.getValue("dark").notificationColor !=
+                byKey.getValue("light").notificationColor
+        )
+        assertTrue(
+            byKey.getValue("transparent_ink").notificationColor !=
+                byKey.getValue("transparent_light").notificationColor
+        )
+    }
+
     @Test fun variantsAreWellFormed() {
         assertEquals(4, AppIcon.variants.size)
         assertEquals(1, AppIcon.variants.count { it.isDefault })

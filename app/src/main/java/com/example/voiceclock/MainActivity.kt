@@ -16,13 +16,16 @@ import android.speech.tts.UtteranceProgressListener
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.Switch
@@ -693,6 +696,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         statusView?.textSize = 14f
         statusView?.setPadding(0, dp(16), 0, dp(16))
         root.addView(statusView)
+
+        // ---------- 应用图标 ----------
+        buildIconSection(root)
 
         // 内容构建完成后选中第一个标签
         selectClock()
@@ -1649,6 +1655,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusView?.text = "正在试听：${kind.text(minutes)}"
         } catch (error: Throwable) {
             statusView?.text = "试听失败：${error.message}"
+        }
+    }
+
+    /**
+     * 应用图标切换区：每个变体一行（预览图 + 单选），点选立即切换桌面图标。
+     * 当前选中项以系统组件启用状态为准（AppIcon.current），不只看本地记录。
+     */
+    private fun buildIconSection(root: LinearLayout) {
+        addLabel(root, "应用图标", 20f)
+        addLabel(
+            root,
+            "点选后桌面图标立即更换。透明底效果取决于启动器，" +
+                "个别启动器会给图标自动垫底色；深色壁纸选白色标记，浅色壁纸选深色标记。",
+            13f
+        )
+        val current = AppIcon.current(this)
+        val radios = ArrayList<RadioButton>()
+        AppIcon.variants.forEach { variant ->
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(0, dp(6), 0, dp(6))
+
+            val preview = ImageView(this)
+            preview.setImageResource(variant.iconRes)
+            // 中灰底衬托透明底变体的预览，深/白标记都看得见
+            preview.setBackgroundColor(0xFF80868B.toInt())
+            preview.layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+            row.addView(preview)
+
+            val radio = RadioButton(this)
+            radio.text = variant.label
+            radio.isChecked = variant.key == current.key
+            radio.setPadding(dp(12), 0, 0, 0)
+            radios.add(radio)
+            row.addView(radio)
+
+            val select = {
+                if (AppIcon.current(this).key != variant.key) {
+                    if (AppIcon.apply(this, variant)) {
+                        radios.forEach { it.isChecked = it === radio }
+                        statusView?.text =
+                            "桌面图标已切换为「${variant.label}」。" +
+                                "若桌面没立刻变化，稍等片刻或重启启动器；" +
+                                "旧快捷方式失效时从应用抽屉重新添加。"
+                    } else {
+                        radios.forEach { it.isChecked = it === radios[AppIcon.variants.indexOf(AppIcon.current(this))] }
+                        statusView?.text = "图标切换失败，请重试"
+                    }
+                } else {
+                    radios.forEach { it.isChecked = it === radio }
+                }
+            }
+            row.setOnClickListener { select() }
+            radio.setOnClickListener { select() }
+            root.addView(row)
         }
     }
 

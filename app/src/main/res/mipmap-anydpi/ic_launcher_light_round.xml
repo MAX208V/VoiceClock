@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 圆形兜底图标（白底）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M512,0 A512,512 0 1,1 512,1024 A512,512 0 1,1 512,0 Z" />
+    <path
+        android:fillColor="#101418"
+        android:pathData="M 483.4,247.0 L 305.3,543.8 L 453.7,543.8 L 491.9,480.2 L 417.6,480.2 L 557.6,247.0 Z" />
+    <path
+        android:fillColor="#101418"
+        android:pathData="M 174.9,681.6 L 445.2,681.6 L 610.6,406.0 L 816.2,406.0 L 854.4,342.4 L 574.6,342.4 L 409.2,618.0 L 213.1,618.0 Z" />
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M 723.0,342.4 L 519.6,681.3 L 519.6,804.9 L 797.1,342.4 Z" />
+</vector>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用图标前景层（深色标记）：深墨骨架 + 蓝色长斜笔，用于白底/透明底。 几何与 ic_launcher_foreground 一致，仅骨架颜色不同。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path
+        android:fillColor="#101418"
+        android:pathData="M 487.7,287.0 L 336.5,539.0 L 462.5,539.0 L 494.9,485.0 L 431.9,485.0 L 550.7,287.0 Z" />
+    <path
+        android:fillColor="#101418"
+        android:pathData="M 225.8,656.0 L 455.3,656.0 L 595.7,422.0 L 770.3,422.0 L 802.7,368.0 L 565.1,368.0 L 424.7,602.0 L 258.2,602.0 Z" />
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M 691.1,368.0 L 518.5,655.7 L 518.5,760.7 L 754.1,368.0 Z" />
+</vector>

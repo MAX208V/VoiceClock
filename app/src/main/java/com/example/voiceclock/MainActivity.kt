@@ -1497,18 +1497,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      */
     private fun describeOutput(policy: DevicePolicy): String {
         return try {
-            val manager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-            val devices = manager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
             val headset = OutputHelper.isHeadsetConnected(this)
-            val actual = when {
-                devices.any {
-                    it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-                        it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                        it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
-                } -> "有线耳机"
-                headset -> "蓝牙音频（活动路由）"
-                else -> "手机扬声器"
-            }
+            val actual = OutputHelper.currentOutputLabel(this)
             val effect = when (policy) {
                 DevicePolicy.ALWAYS -> "会播报"
                 DevicePolicy.HEADSET_ONLY -> if (headset) "会播报" else "静默（不播报也不振动）"

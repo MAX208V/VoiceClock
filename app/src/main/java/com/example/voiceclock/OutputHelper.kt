@@ -1,6 +1,7 @@
 package com.example.voiceclock
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
@@ -30,19 +31,27 @@ object OutputHelper {
     fun isHeadsetConnected(context: Context): Boolean {
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
         return try {
+            // 首选：按播报实际使用的音频属性查系统当前路由。
+            // 蓝牙耳机连着但声音切回扬声器时，路由是扬声器，必须判为无耳机；
+            // 只看 isBluetoothA2dpOn 会误判，导致「仅扬声器只振动」仍然出声。
+            val routed = routedDevices(manager)
+            if (routed.isNotEmpty()) {
+                return routed.any { isHeadsetType(it.type) }
+            }
+
             val devices = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
 
             // 有线耳机：即插即路由，直接采信
             if (devices.any { isWiredType(it.type) }) return true
 
-            // 蓝牙：必须是当前活动路由，而非仅「已配对」
+            // 旧系统兜底：蓝牙 A2DP 路由开且确有蓝牙输出设备
             val a2dpOn = try {
                 @Suppress("DEPRECATION")
                 manager.isBluetoothA2dpOn
             } catch (_: Throwable) {
                 false
             }
-            if (a2dpOn) return true
+            if (a2dpOn && devices.any { isBluetoothType(it.type) }) return true
 
             // 兜底：系统中完全没有内置扬声器（极少数设备）时按耳机处理
             !devices.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
@@ -51,6 +60,48 @@ object OutputHelper {
             false
         }
     }
+
+    /** 播报音频属性当前实际路由到的输出设备（旧系统返回空）。 */
+    private fun routedDevices(manager: AudioManager): List<AudioDeviceInfo> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        return manager.getDevicesForAttributes(attributes)
+    }
+
+    /** 当前实际输出的显示名，与 isHeadsetConnected 用同一套路由判定。 */
+    fun currentOutputLabel(context: Context): String {
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return "手机扬声器"
+        return try {
+            val routed = routedDevices(manager)
+            val type = routed.firstOrNull()?.type
+            when {
+                type != null && isWiredType(type) -> "有线耳机"
+                type != null && isBluetoothType(type) -> "蓝牙音频（活动路由）"
+                type == AudioDeviceInfo.TYPE_HEARING_AID -> "助听设备"
+                type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "听筒"
+                type != null -> "手机扬声器"
+                isHeadsetConnected(context) -> "蓝牙音频（活动路由）"
+                else -> "手机扬声器"
+            }
+        } catch (_: Throwable) {
+            "手机扬声器"
+        }
+    }
+
+    /** 耳机/蓝牙类输出（不含内置扬声器与听筒）。 */
+    private fun isHeadsetType(type: Int): Boolean =
+        isWiredType(type) || isBluetoothType(type) ||
+            type == AudioDeviceInfo.TYPE_HEARING_AID
+
+    private fun isBluetoothType(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+            type == AudioDeviceInfo.TYPE_BLE_SPEAKER
 
     private fun isWiredType(type: Int): Boolean =
         type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||

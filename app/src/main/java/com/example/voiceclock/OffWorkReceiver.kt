@@ -48,6 +48,20 @@ class OffWorkReceiver : BroadcastReceiver() {
         }
         val minutes = intent.getIntExtra("minutes", 0)
 
+        // 先登记已触发：同一条提醒若被重复投递（重排把过去时刻的闹钟
+        // 又登记了一次），第二次直接忽略，避免到点连播两遍。
+        // 登记在重排之前，重排时调度器也会排除这一条。
+        val atMillis = intent.data?.lastPathSegment?.toLongOrNull()
+        if (atMillis != null && !OffWorkScheduler.markFired(context, kind, atMillis)) {
+            Log.w(TAG, "重复提醒已忽略 kind=$kind at=$atMillis")
+            try {
+                OffWorkScheduler.schedule(context)
+            } catch (e: Throwable) {
+                Log.w(TAG, "重排下班提醒失败", e)
+            }
+            return
+        }
+
         // 先重排，再播报。顺序很重要：播报服务是否存活都不影响后续排程。
         try {
             OffWorkScheduler.schedule(context)

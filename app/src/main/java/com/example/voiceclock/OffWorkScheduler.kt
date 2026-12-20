@@ -16,6 +16,9 @@ object OffWorkScheduler {
     private const val MAX_ALARMS = 12
     private const val PREFS = "off_work_settings"
     private const val KEY_SCHEDULED = "scheduled_keys"
+    private const val KEY_FIRED = "fired_keys"
+    /** 已触发记录保留时长，过期清理。 */
+    private const val FIRED_KEEP_MS = 2L * 24 * 60 * 60 * 1000
 
     private fun manager(context: Context) = context.getSystemService(AlarmManager::class.java)
     private fun permitted(context: Context) =
@@ -48,7 +51,12 @@ object OffWorkScheduler {
             return true
         }
         val now = ZonedDateTime.now()
-        val upcoming = settings.upcomingReminders(now).take(MAX_ALARMS)
+        // 排除已经触发过的提醒：upcomingReminders 有 90 秒宽限，
+        // 到点后重排若把刚响过的提醒再登记，闹钟时刻已在过去会立即再响一遍。
+        val fired = firedKeys(context)
+        val upcoming = settings.upcomingReminders(now)
+            .filterNot { firedKey(it.kind, it.at.toInstant().toEpochMilli()) in fired }
+            .take(MAX_ALARMS)
 
         // 内容与已登记的完全一致时直接返回，不做「清空 + 重登」。
         // 否则用户每次进出设置页（onPause 会触发保存）都会把闹钟清掉重排，
@@ -92,6 +100,40 @@ object OffWorkScheduler {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_SCHEDULED, scheduled.joinToString(";")).apply()
+        return true
+    }
+
+    /** 已触发提醒的唯一键：类型 + 原定触发时刻。 */
+    fun firedKey(kind: ReminderKind, atMillis: Long): String = "$kind@$atMillis"
+
+    /** 清理过期的已触发记录（纯逻辑，便于单测）。 */
+    fun pruneFiredKeys(keys: Set<String>, nowMillis: Long): Set<String> =
+        keys.filter { key ->
+            val at = key.substringAfterLast('@').toLongOrNull()
+            at != null && nowMillis - at in 0..FIRED_KEEP_MS
+        }.toSet()
+
+    private fun firedKeys(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.getStringSet(KEY_FIRED, emptySet()) ?: emptySet()
+        val pruned = pruneFiredKeys(saved, System.currentTimeMillis())
+        if (pruned.size != saved.size) {
+            prefs.edit().putStringSet(KEY_FIRED, pruned).apply()
+        }
+        return pruned
+    }
+
+    /**
+     * 记录一条提醒已触发。返回 true 表示首次触发；
+     * false 表示同一条提醒重复投递，调用方应忽略、不要重复播报。
+     */
+    fun markFired(context: Context, kind: ReminderKind, atMillis: Long): Boolean {
+        val key = firedKey(kind, atMillis)
+        val current = firedKeys(context)
+        if (key in current) return false
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet(KEY_FIRED, current + key)
+            .apply()
         return true
     }
 

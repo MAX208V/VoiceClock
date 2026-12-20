@@ -449,6 +449,18 @@ class OffWorkSettingsTest {
         assertEquals(emptyList<Int>(), range.effectiveAdvanceMinutes(false, 13))
     }
 
+    @Test fun firedKeysPruneExpiredAndMalformed() {
+        val now = 1_800_000_000_000L
+        val recent = OffWorkScheduler.firedKey(ReminderKind.ON_END, now - 60_000)
+        val old = OffWorkScheduler.firedKey(
+            ReminderKind.ON_END, now - 3L * 24 * 60 * 60 * 1000
+        )
+        val pruned = OffWorkScheduler.pruneFiredKeys(
+            setOf(recent, old, "garbage", "ON_END@notanumber"), now
+        )
+        assertEquals(setOf(recent), pruned)
+    }
+
     @Test fun beforeBreakText() {
         assertEquals("还有 8 分钟休息", ReminderKind.BEFORE_BREAK.text(8))
     }

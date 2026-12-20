@@ -66,6 +66,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /** 音频输出变化监听，用于自动刷新「当前输出设备」显示。 */
     private var deviceCallback: android.media.AudioDeviceCallback? = null
     private var offWorkRangeContainer: LinearLayout? = null
+    /** 已展开「提前提醒」的时段下标：卡片重建后保持展开，默认全部折叠。 */
+    private val expandedAdvanceRanges = mutableSetOf<Int>()
     private var offWorkDetailContainer: LinearLayout? = null
     private val offWorkDayChecks = ArrayList<CheckBox>()
     // 播报内容
@@ -982,9 +984,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         card.addView(timeRow)
 
-        // 提前提醒：阶梯多选（可同时选多档）+ 自定义分钟，上班/下班/休息统一
-        addLabel(card, "提前提醒（可多选）", 15f)
-        addLabel(card, "选多档即阶梯提醒，如提前 30、15、5 分钟各提醒一次；不选则不提前。", 13f)
+        // 提前提醒：默认折叠，只留「5分钟前」快捷档 + 自定义，上班/下班/休息统一
         // 当前生效档位：阶梯列表优先，旧单值存量合并展示
         val selectedAdvance = (
             TimeRange.normalizeAdvanceMinutes(range.advanceMinutesList).takeIf { it.isNotEmpty() }
@@ -1013,8 +1013,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        val advanceSummary = if (selectedAdvance.isEmpty()) {
+            "未设置"
+        } else {
+            selectedAdvance.joinToString("、") + "分钟前"
+        }
+        val advanceDetail = LinearLayout(this)
+        advanceDetail.orientation = LinearLayout.VERTICAL
+        val advanceExpanded = index in expandedAdvanceRanges
+        advanceDetail.visibility = if (advanceExpanded) View.VISIBLE else View.GONE
+        val advanceHeader = TextView(this)
+        advanceHeader.textSize = 15f
+        advanceHeader.setTextColor(primaryTextColor())
+        advanceHeader.setTypeface(null, Typeface.BOLD)
+        advanceHeader.setPadding(0, dp(10), 0, dp(6))
+        advanceHeader.isClickable = true
+        advanceHeader.isFocusable = true
+        fun refreshAdvanceHeader() {
+            val expanded = advanceDetail.visibility == View.VISIBLE
+            advanceHeader.text =
+                "提前提醒 · $advanceSummary  " + if (expanded) "−" else "+"
+        }
+        refreshAdvanceHeader()
+        advanceHeader.setOnClickListener {
+            val expand = advanceDetail.visibility != View.VISIBLE
+            advanceDetail.visibility = if (expand) View.VISIBLE else View.GONE
+            if (expand) expandedAdvanceRanges.add(index) else expandedAdvanceRanges.remove(index)
+            refreshAdvanceHeader()
+        }
+        card.addView(advanceHeader)
+        card.addView(advanceDetail)
+        addLabel(
+            advanceDetail,
+            "点「5分钟前」快速开关，或自定义分钟添加；可多档阶梯，不选则不提前。",
+            13f
+        )
+
         val chipValues = TimeRange.normalizeAdvanceMinutes(
-            listOf(60, 30, 15, 10, 5, 1) + selectedAdvance
+            listOf(5) + selectedAdvance
         )
         chipValues.chunked(4).forEach { rowValues ->
             val chipRow = LinearLayout(this)
@@ -1053,7 +1089,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) }
                 chipRow.addView(spacer)
             }
-            card.addView(chipRow)
+            advanceDetail.addView(chipRow)
         }
 
         // 自定义提前分钟：输入任意 1..180，添加为一档
@@ -1084,7 +1120,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         customRow.addView(customAdd)
-        card.addView(customRow)
+        advanceDetail.addView(customRow)
 
         // 到点提醒：上班 / 下班 / 休息
         val onStart = makeSwitch(card, "上班到点提醒", range.remindOnStart)

@@ -107,6 +107,17 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!Settings.enabled(this)) { ClockAlarms.cancel(this); stopSelf(); return START_NOT_STICKY }
+        // 图标变体切换后只刷新常驻通知，不重置排程锚点、不重登闹钟
+        if (intent?.action == REFRESH_NOTIFICATION) {
+            return try {
+                schedule = Settings.load(this)
+                next = ClockAlarms.next(this)
+                startForeground(1, notification())
+                START_STICKY
+            } catch (_: Throwable) {
+                START_STICKY
+            }
+        }
         return try {
             schedule = Settings.load(this)
             next = ClockAlarms.next(this)
@@ -403,14 +414,15 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
         val detail = problem ?: if (!ready) "正在准备中文语音；如无声音请检查系统语音设置"
         else "下次：$nextText"
         val modeIndex = schedule.mode.coerceIn(0, Schedule.modes.size - 1)
-        return Notification.Builder(this, "voice_clock")
+        val builder = Notification.Builder(this, "voice_clock")
             .setContentTitle("语音报时已开启")
             .setContentText(detail)
             .setStyle(Notification.BigTextStyle().bigText("${Schedule.modes[modeIndex]} · $detail"))
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(pending)
             .setOngoing(true)
-            .build()
+        // 通知图标跟随设置里选中的应用图标变体同步切换
+        AppIcon.applyToNotification(this, builder)
+        return builder.build()
     }
 
     override fun onDestroy() {
@@ -437,5 +449,6 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
         const val RESTORE = "com.example.voiceclock.RESTORE"
         const val RESCHEDULE = "com.example.voiceclock.RESCHEDULE"
         const val ALARM = "com.example.voiceclock.ALARM"
+        const val REFRESH_NOTIFICATION = "com.example.voiceclock.REFRESH_NOTIFICATION"
     }
 }

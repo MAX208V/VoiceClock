@@ -40,6 +40,8 @@
 实现为 `activity-alias` 多入口、同一时刻只启用一个（`AppIcon.kt`），点选立即生效。
 透明底的实际效果取决于启动器，个别启动器会给自适应图标自动垫底色；
 从旧版本升级后若桌面旧快捷方式失效，从应用抽屉重新添加即可。
+通知图标同步切换：小图标为所选变体的标记剪影，大图标为完整变体图，
+切换时常驻通知立即刷新。
 
 ### 操作流程
 
@@ -53,7 +55,8 @@ GitHub Actions 自动构建（`.github/workflows/build.yml`）：
 - 推送到 `main` 自动触发
 - 运行单元测试 `./gradlew testDebugUnitTest`
 - 构建 APK `./gradlew assembleDebug`
-- APK 作为 artifact `voiceclock-debug-apk` 供下载（保留 30 天）
+- APK 直接发布为滚动 Release `latest` 的附件，可直接下载 .apk 文件（不打包 zip）：
+  https://github.com/MAX208V/VoiceClock/releases/download/latest/voiceclock-debug.apk
 
 本地构建：
 

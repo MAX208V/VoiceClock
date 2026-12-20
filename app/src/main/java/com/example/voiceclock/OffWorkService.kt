@@ -266,9 +266,10 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
         val builder = Notification.Builder(this, CHANNEL)
             .setContentTitle(title)
             .setContentText(speechText ?: "正在播报提醒")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(pending)
             .setOngoing(true)
+        // 通知图标跟随设置里选中的应用图标变体同步切换
+        AppIcon.applyToNotification(this, builder)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }

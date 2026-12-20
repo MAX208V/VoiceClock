@@ -1,8 +1,11 @@
 package com.example.voiceclock
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 
 /**
  * 桌面图标变体切换。
@@ -28,6 +31,10 @@ object AppIcon {
         val label: String,
         val alias: String,
         val iconRes: Int,
+        /** 通知小图标（标记剪影，透明底）。 */
+        val notificationIconRes: Int,
+        /** 通知强调色（Notification.setColor）。 */
+        val notificationColor: Int,
         val isDefault: Boolean = false
     )
 
@@ -37,25 +44,33 @@ object AppIcon {
             label = "深墨底",
             alias = ".MainActivityDarkIcon",
             iconRes = R.mipmap.ic_launcher,
+            notificationIconRes = R.drawable.ic_notification_white,
+            notificationColor = 0xFF101418.toInt(),
             isDefault = true
         ),
         Variant(
             key = "light",
             label = "白底",
             alias = ".MainActivityLightIcon",
-            iconRes = R.mipmap.ic_launcher_light
+            iconRes = R.mipmap.ic_launcher_light,
+            notificationIconRes = R.drawable.ic_notification_ink,
+            notificationColor = 0xFF101418.toInt()
         ),
         Variant(
             key = "transparent_ink",
             label = "透明底 · 深色标记（适合浅色壁纸）",
             alias = ".MainActivityTransparentInkIcon",
-            iconRes = R.mipmap.ic_launcher_transparent_ink
+            iconRes = R.mipmap.ic_launcher_transparent_ink,
+            notificationIconRes = R.drawable.ic_notification_ink,
+            notificationColor = 0xFF3B82F6.toInt()
         ),
         Variant(
             key = "transparent_light",
             label = "透明底 · 白色标记（适合深色壁纸）",
             alias = ".MainActivityTransparentLightIcon",
-            iconRes = R.mipmap.ic_launcher_transparent_light
+            iconRes = R.mipmap.ic_launcher_transparent_light,
+            notificationIconRes = R.drawable.ic_notification_white,
+            notificationColor = 0xFF3B82F6.toInt()
         )
     )
 
@@ -121,6 +136,30 @@ object AppIcon {
             true
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /**
+     * 把当前图标变体同步到通知上：
+     * - 小图标：该变体的标记剪影（状态栏系统只取 alpha 染色，带底色会糊成方块）；
+     * - 大图标：所选变体的完整图标（下拉通知里可见，深墨/白/透明底随之切换）；
+     * - 强调色：随变体切换。
+     * 大图标渲染失败时只保留小图标，不影响通知发出。
+     */
+    fun applyToNotification(context: Context, builder: Notification.Builder) {
+        val variant = current(context)
+        builder.setSmallIcon(variant.notificationIconRes)
+        builder.setColor(variant.notificationColor)
+        try {
+            val drawable = context.getDrawable(variant.iconRes) ?: return
+            val size = 192
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            builder.setLargeIcon(bitmap)
+        } catch (_: Throwable) {
+            // 大图标只是锦上添花，失败不阻断通知
         }
     }
 

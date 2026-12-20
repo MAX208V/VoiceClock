@@ -4,11 +4,15 @@ import android.Manifest
 import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -163,12 +167,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // 避免两类设置混在同一个长列表里难以查找。
         val outer = LinearLayout(this)
         outer.orientation = LinearLayout.VERTICAL
+        outer.setBackgroundColor(bgColor())
 
         // 顶部标签栏：用 TextView + 下划线指示器，贴合 Material 风格，
         // 避免按钮自带边框和按压涟漪破坏统一感。
         val tabRow = LinearLayout(this)
         tabRow.orientation = LinearLayout.HORIZONTAL
-        tabRow.setPadding(dp(8), dp(6), dp(8), 0)
+        tabRow.background = roundedBg(cardColor(), 999, themeDividerColor())
+        tabRow.setPadding(dp(4), dp(4), dp(4), dp(4))
+        tabRow.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(dp(16), dp(10), dp(16), dp(4)) }
 
         val clockTab = buildTab("语音报时")
         tabRow.addView(clockTab.root)
@@ -183,20 +193,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tabDivider.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, maxOf(1, dp(1))
         )
-        tabDivider.setBackgroundColor(themeDividerColor())
+        tabDivider.setBackgroundColor(0x00000000)
+        tabDivider.visibility = View.GONE
         tabBar.addView(tabDivider)
         outer.addView(tabBar)
 
         val clockRoot = LinearLayout(this)
         clockRoot.orientation = LinearLayout.VERTICAL
-        clockRoot.setPadding(dp(20), dp(8), dp(20), dp(24))
+        clockRoot.setPadding(dp(16), dp(4), dp(16), dp(32))
         val clockScroll = ScrollView(this)
         clockScroll.isFillViewport = true
         clockScroll.addView(clockRoot)
 
         val offWorkRoot = LinearLayout(this)
         offWorkRoot.orientation = LinearLayout.VERTICAL
-        offWorkRoot.setPadding(dp(20), dp(8), dp(20), dp(24))
+        offWorkRoot.setPadding(dp(16), dp(4), dp(16), dp(32))
         val offWorkScroll = ScrollView(this)
         offWorkScroll.isFillViewport = true
         offWorkScroll.visibility = View.GONE
@@ -228,20 +239,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // 上下班页
         val offRoot = offWorkRoot
 
-        addLabel(root, "语音报时播报器", 26f)
-        addLabel(root, "定时播报：时间 + 天气（自动定位）+ 节气。所有设置改动自动保存。", 14f)
+        addLabel(root, "语音报时", 28f)
+        addLabel(root, "时间 · 天气 · 节气，改动自动保存", 14f)
 
         // ---------- 播报内容 ----------
         addLabel(root, "播报内容", 20f)
         suppressAutoSave = true
 
-        // 时间总开关 + 细粒度
-        addLabel(root, "时间", 16f)
-        timeSwitch = makeSwitch(root, "播报时间内容（总开关，关闭后不念时间/日期/星期）", extras.timeEnabled)
-        speakClockSwitch = makeSwitch(root, "  时间（时:分）", extras.speakClock)
-        speakDateSwitch = makeSwitch(root, "  日期（月日）", extras.speakDate)
-        speakWeekdaySwitch = makeSwitch(root, "  星期", extras.speakWeekday)
-        speakPeriodSwitch = makeSwitch(root, "  时段词（凌晨/上午/下午…）", extras.speakPeriod)
+        // 时间总开关 + 细粒度（细项默认折叠）
+        timeSwitch = makeSwitch(root, "播报时间", extras.timeEnabled)
+        val timeDetail = LinearLayout(this)
+        timeDetail.orientation = LinearLayout.VERTICAL
+        speakClockSwitch = makeSwitch(timeDetail, "时分", extras.speakClock)
+        speakDateSwitch = makeSwitch(timeDetail, "日期", extras.speakDate)
+        speakWeekdaySwitch = makeSwitch(timeDetail, "星期", extras.speakWeekday)
+        speakPeriodSwitch = makeSwitch(timeDetail, "时段词（凌晨/上午…）", extras.speakPeriod)
+        addDetailToggle(root, timeDetail)
         // 总开关关闭时，子项置灰，避免误以为还能生效
         timeSwitch?.setOnCheckedChangeListener { _, checked ->
             setTimeDetailEnabled(checked)
@@ -249,23 +262,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         setTimeDetailEnabled(extras.timeEnabled)
 
-        // 天气总开关
-        addLabel(root, "天气", 16f)
+        // 天气总开关 + 细粒度（细项默认折叠）
+        weatherSwitch = makeSwitch(root, "播报天气", extras.weatherEnabled)
+        val weatherDetail = LinearLayout(this)
+        weatherDetail.orientation = LinearLayout.VERTICAL
+        speakWeatherTextSwitch = makeSwitch(weatherDetail, "天气现象", extras.speakWeatherText)
+        speakTemperatureSwitch = makeSwitch(weatherDetail, "气温", extras.speakTemperature)
+        speakApparentSwitch = makeSwitch(weatherDetail, "体感温度", extras.speakApparent)
+        speakPrecipitationSwitch = makeSwitch(weatherDetail, "降水量", extras.speakPrecipitation)
 
-        weatherSwitch = makeSwitch(root, "播报天气内容（总开关，关闭后不定位、不请求天气）", extras.weatherEnabled)
-        speakWeatherTextSwitch = makeSwitch(root, "  天气现象（多云/小雨）", extras.speakWeatherText)
-        speakTemperatureSwitch = makeSwitch(root, "  当前气温", extras.speakTemperature)
-        speakApparentSwitch = makeSwitch(root, "  体感温度", extras.speakApparent)
-        speakPrecipitationSwitch = makeSwitch(root, "  降水量", extras.speakPrecipitation)
-
-        autoLocateSwitch = Switch(this)
-        autoLocateSwitch?.text = "自动定位（前台粗定位）"
+        autoLocateSwitch = Switch(this).also { styleSwitch(it) }
+        autoLocateSwitch?.text = "自动定位"
         autoLocateSwitch?.isChecked = extras.autoLocate
         autoLocateSwitch?.setOnCheckedChangeListener { _, _ -> onSettingChanged() }
-        root.addView(autoLocateSwitch)
+        weatherDetail.addView(autoLocateSwitch)
 
-        cityInput = EditText(this)
-        cityInput?.hint = "城市名（仅用于播报前缀，可留空）"
+        cityInput = EditText(this).also { styleEdit(it) }
+        cityInput?.hint = "城市名（可留空）"
         cityInput?.setText(extras.placeName)
         cityInput?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -276,7 +289,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mainHandler.postDelayed(citySaveRunnable, 600)
             }
         })
-        root.addView(cityInput)
+        weatherDetail.addView(cityInput)
+        addDetailToggle(root, weatherDetail)
 
         // 天气总开关与子项联动：关闭后子项与定位置灰
         weatherSwitch?.setOnCheckedChangeListener { _, checked ->
@@ -286,12 +300,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         setWeatherDetailEnabled(extras.weatherEnabled)
 
-        addLabel(root, "节气", 16f)
         solarTermSwitch = makeSwitch(root, "播报二十四节气", extras.solarTermEnabled)
 
         // ---------- 下班提醒 ----------
-        addLabel(offRoot, "上下班提醒", 26f)
-        addLabel(offRoot, "独立于定时报时。可设置多个时段，相邻时段之间的空档自动当作休息时间。", 13f)
+        addLabel(offRoot, "上下班提醒", 28f)
+        addLabel(offRoot, "独立于定时报时，时段之间的空档自动算休息。", 13f)
 
         offWorkEnabledSwitch = makeSwitch(offRoot, "启用上下班提醒", OffWorkSettingsStorage.load(this).enabled)
         offWorkEnabledSwitch?.setOnCheckedChangeListener { _, checked ->
@@ -324,7 +337,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var column = 0
             while (column < 4 && offWorkDayIndex < offWorkDayNames.size) {
                 val day = offWorkDayIndex + 1
-                val cb = CheckBox(this)
+                val cb = CheckBox(this).also { styleCheck(it) }
                 cb.text = offWorkDayNames[offWorkDayIndex]
                 cb.isChecked = OffWorkSettingsStorage.load(this).weekdays.contains(day)
                 cb.setOnCheckedChangeListener { view, checked ->
@@ -355,7 +368,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         offWorkDeviceStatusRef = deviceStatus
         offWorkDetail.addView(deviceStatus)
 
-        offWorkDevicePolicySpinner = Spinner(this)
+        offWorkDevicePolicySpinner = Spinner(this).also { styleSpinner(it) }
         val policyLabels = DevicePolicy.values().map { it.label() }
         val policyValues = DevicePolicy.values()
         offWorkDevicePolicySpinner?.adapter = ArrayAdapter(
@@ -386,7 +399,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         // 上下班振动模式
         addLabel(offWorkDetail, "上下班振动模式（上班前/上班/下班前/下班）", 15f)
-        offWorkVibrateModeSpinner = Spinner(this)
+        offWorkVibrateModeSpinner = Spinner(this).also { styleSpinner(it) }
         offWorkVibrateModeSpinner?.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, vibrateLabels
         )
@@ -405,7 +418,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         // 休息振动模式
         addLabel(offWorkDetail, "休息振动模式（休息前/休息开始/休息结束）", 15f)
-        offWorkBreakVibrateModeSpinner = Spinner(this)
+        offWorkBreakVibrateModeSpinner = Spinner(this).also { styleSpinner(it) }
         offWorkBreakVibrateModeSpinner?.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, vibrateLabels
         )
@@ -460,7 +473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ReminderKind.BREAK_START to "休息开始",
             ReminderKind.BREAK_END to "休息结束"
         )
-        val previewSpinner = Spinner(this)
+        val previewSpinner = Spinner(this).also { styleSpinner(it) }
         previewSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -480,8 +493,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // ---------- 音频 ----------
         addLabel(root, "音频", 20f)
 
-        duckSwitch = Switch(this)
-        duckSwitch?.text = "播报时压低其他应用音量（关闭则完全混音）"
+        duckSwitch = Switch(this).also { styleSwitch(it) }
+        duckSwitch?.text = "压低其他应用音量"
         duckSwitch?.isChecked = extras.duckOthers
         duckSwitch?.setOnCheckedChangeListener { _, _ -> onSettingChanged() }
         root.addView(duckSwitch)
@@ -494,7 +507,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(clockDeviceStatus)
         clockDeviceStatusRef = clockDeviceStatus
 
-        clockDevicePolicySpinner = Spinner(this)
+        clockDevicePolicySpinner = Spinner(this).also { styleSpinner(it) }
         val clockPolicyValues = DevicePolicy.values()
         clockDevicePolicySpinner?.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, clockPolicyValues.map { it.label() }
@@ -547,7 +560,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
 
         // 提示音波形：点击/拖动选择播放时长
-        addLabel(root, "提示音播放长度（点击或拖动波形选择）", 15f)
+        addLabel(root, "提示音长度（点按/拖动波形）", 15f)
         chimeLengthHint = TextView(this)
         chimeLengthHint?.textSize = 13f
         chimeLengthHint?.setPadding(0, dp(4), 0, dp(4))
@@ -569,16 +582,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
 
         suppressAutoSave = false
-        addLabel(root, "播报会自动跟随耳机、蓝牙音箱等当前输出设备。", 14f)
+        addLabel(root, "播报跟随当前输出设备（耳机/蓝牙/扬声器）。", 14f)
 
         previewView = TextView(this)
-        previewView?.textSize = 14f
-        previewView?.setPadding(dp(12), dp(10), dp(12), dp(10))
+        previewView?.let { styleCardText(it) }
         previewView?.text = "正在获取天气与节气…"
         root.addView(previewView)
 
         addButton(root, "刷新定位与天气预览") { refreshPreview() }
-        addButton(root, "试听完整播报（时间+天气+节气）") { preview(buildPreviewText(), "试听") }
+        addButton(root, "试听完整播报") { preview(buildPreviewText(), "试听") }
         addButton(root, "试听当前时间") { preview(BroadcastText.shortTime(ZonedDateTime.now()), "试听") }
         addButton(root, "查看今日报时记录") {
             try {
@@ -588,7 +600,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        addLabel(root, "锁屏播报使用系统闹钟唤醒；系统可能显示下一次闹钟标记。", 14f)
+        addLabel(root, "锁屏播报由系统闹钟唤醒。", 14f)
         addButton(root, "设置锁屏报时权限") { openAlarmPermission() }
         addButton(root, "设置后台电池用量") {
             try {
@@ -607,12 +619,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLabel(root, "报时模式", 20f)
         suppressAutoSave = true
 
-        modeSpinner = Spinner(this)
+        modeSpinner = Spinner(this).also { styleSpinner(it) }
         modeSpinner?.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Schedule.modes)
         modeSpinner?.setSelection(saved.mode.coerceIn(0, Schedule.modes.size - 1))
         root.addView(modeSpinner)
 
-        intervalSpinner = Spinner(this)
+        intervalSpinner = Spinner(this).also { styleSpinner(it) }
         intervalSpinner?.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -646,7 +658,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var column = 0
             while (column < 4 && index < dayNames.size) {
                 val day = index + 1
-                val check = CheckBox(this)
+                val check = CheckBox(this).also { styleCheck(it) }
                 check.text = dayNames[index]
                 check.isChecked = day in saved.days
                 check.setOnCheckedChangeListener { _, _ -> onSettingChanged() }
@@ -659,7 +671,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addLabel(root, "每天的报时时段", 20f)
-        addLabel(root, "包含开始时间，不包含结束时间。开始和结束相同表示全天；结束早于开始表示跨午夜。", 13f)
+        addLabel(root, "含开始、不含结束；起止相同为全天，结束早于开始为跨午夜。", 13f)
         slots.addAll(saved.slots)
         slotContainer = LinearLayout(this)
         slotContainer?.orientation = LinearLayout.VERTICAL
@@ -675,6 +687,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         // ---------- 开关 ----------
         toggleButton = Button(this)
+        toggleButton?.let { stylePrimaryButton(it) }
         toggleButton?.setOnClickListener {
             try {
                 if (Settings.enabled(this)) {
@@ -693,8 +706,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(toggleButton)
 
         statusView = TextView(this)
-        statusView?.textSize = 14f
-        statusView?.setPadding(0, dp(16), 0, dp(16))
+        statusView?.let { styleCardText(it) }
         root.addView(statusView)
 
         // ---------- 应用图标 ----------
@@ -1005,16 +1017,150 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+
+    // ---------- 现代化 UI 设计令牌 ----------
+    // 与应用图标同一套视觉语言：深墨 + 蓝色强调、圆角卡片、大留白。
+    // 颜色按系统明暗模式切换，不依赖主题属性猜测。
+
+    private fun isNight(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    private fun bgColor(): Int = if (isNight()) 0xFF0F1115.toInt() else 0xFFF5F6F8.toInt()
+    private fun cardColor(): Int = if (isNight()) 0xFF1A1E24.toInt() else 0xFFFFFFFF.toInt()
+    private fun primaryTextColor(): Int = if (isNight()) 0xFFF2F4F7.toInt() else 0xFF101418.toInt()
+    private fun secondaryTextColor(): Int = if (isNight()) 0xFF9AA3AF.toInt() else 0xFF667085.toInt()
+    private fun accentColor(): Int = 0xFF3B82F6.toInt()
+
+    /** 圆角背景（卡片/按钮/输入框共用）。 */
+    private fun roundedBg(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(color)
+            if (strokeColor != null) setStroke(maxOf(1, dp(1)), strokeColor)
+        }
+
+    private fun styleSwitch(view: Switch) {
+        view.textSize = 15f
+        view.setTextColor(primaryTextColor())
+        view.minHeight = dp(48)
+        view.setPadding(0, dp(4), 0, dp(4))
+        val states = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(-android.R.attr.state_checked)
+        )
+        view.thumbTintList = ColorStateList(
+            states,
+            intArrayOf(0xFFFFFFFF.toInt(), if (isNight()) 0xFF9AA3AF.toInt() else 0xFFFFFFFF.toInt())
+        )
+        view.trackTintList = ColorStateList(
+            states,
+            intArrayOf(
+                accentColor(),
+                if (isNight()) 0xFF3A4149.toInt() else 0xFFD0D5DD.toInt()
+            )
+        )
+    }
+
+    private fun styleCheck(view: CheckBox) {
+        view.textSize = 15f
+        view.setTextColor(primaryTextColor())
+        view.buttonTintList = ColorStateList.valueOf(accentColor())
+        view.minHeight = dp(44)
+    }
+
+    private fun styleEdit(view: EditText) {
+        view.textSize = 15f
+        view.setTextColor(primaryTextColor())
+        view.setHintTextColor(secondaryTextColor())
+        view.background = roundedBg(cardColor(), 12, themeDividerColor())
+        view.setPadding(dp(14), dp(12), dp(14), dp(12))
+        view.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(6), 0, dp(6)) }
+    }
+
+    private fun styleSpinner(view: Spinner) {
+        view.background = roundedBg(cardColor(), 12, themeDividerColor())
+        view.setPadding(dp(8), dp(6), dp(8), dp(6))
+        view.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(6), 0, dp(6)) }
+    }
+
+    /** 次级按钮：卡片底 + 细边框 + 圆角，不抢主操作的视觉权重。 */
+    private fun styleButton(view: Button) {
+        view.isAllCaps = false
+        view.textSize = 15f
+        view.setTextColor(primaryTextColor())
+        view.background = roundedBg(cardColor(), 14, themeDividerColor())
+        view.minHeight = dp(48)
+        view.setPadding(dp(16), dp(10), dp(16), dp(10))
+        view.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(6), 0, dp(6)) }
+    }
+
+    /** 主按钮：蓝色填充、白字、圆角。 */
+    private fun stylePrimaryButton(view: Button) {
+        styleButton(view)
+        view.background = roundedBg(accentColor(), 14)
+        view.setTextColor(0xFFFFFFFF.toInt())
+        view.setTypeface(null, Typeface.BOLD)
+        view.textSize = 16f
+    }
+
+    /** 说明/状态文字卡片。 */
+    private fun styleCardText(view: TextView) {
+        view.textSize = 14f
+        view.setTextColor(secondaryTextColor())
+        view.background = roundedBg(cardColor(), 14, themeDividerColor())
+        view.setPadding(dp(14), dp(12), dp(14), dp(12))
+        view.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(6), 0, dp(6)) }
+    }
+
     private fun addLabel(parent: LinearLayout, text: String, size: Float) {
         val view = TextView(this)
         view.text = text
         view.textSize = size
-        view.setPadding(0, dp(12), 0, dp(6))
+        when {
+            // 页面大标题
+            size >= 24f -> {
+                view.setTextColor(primaryTextColor())
+                view.setTypeface(null, Typeface.BOLD)
+                view.setPadding(0, dp(14), 0, dp(2))
+            }
+            // 区块标题
+            size >= 19f -> {
+                view.setTextColor(primaryTextColor())
+                view.setTypeface(null, Typeface.BOLD)
+                view.setPadding(0, dp(26), 0, dp(6))
+            }
+            // 小节标题
+            size >= 15f -> {
+                view.setTextColor(primaryTextColor())
+                view.setTypeface(null, Typeface.BOLD)
+                view.setPadding(0, dp(16), 0, dp(2))
+            }
+            // 说明文字
+            else -> {
+                view.setTextColor(secondaryTextColor())
+                view.setPadding(0, dp(4), 0, dp(6))
+            }
+        }
         parent.addView(view)
     }
 
     private fun addButton(parent: LinearLayout, text: String, action: () -> Unit): Button {
         val button = Button(this)
+        styleButton(button)
         button.text = text
         button.setOnClickListener {
             try {
@@ -1058,8 +1204,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.isClickable = true
         root.isFocusable = true
         root.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        // 点击区域加高，便于点按
-        root.setPadding(dp(4), dp(10), dp(4), dp(6))
+        // 分段控件：选中态为填充药丸，见 setTabSelected
+        root.setPadding(dp(4), dp(9), dp(4), dp(9))
 
         val label = TextView(this)
         label.text = text
@@ -1068,21 +1214,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(label)
 
         val indicator = View(this)
-        val indent = dp(14)
         indicator.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(3)
-        ).apply { setMargins(indent, dp(6), indent, 0) }
-        indicator.setBackgroundColor(0x00000000)
+            LinearLayout.LayoutParams.MATCH_PARENT, 0
+        )
+        indicator.visibility = View.GONE
         root.addView(indicator)
 
         return TabView(root, label, indicator)
     }
 
-    /** 切换标签选中态：文字加粗 + 显示下划线。 */
+    /** 切换标签选中态：选中为深墨/蓝色填充药丸 + 白字，未选中为次要文字。 */
     private fun setTabSelected(tab: TabView, selected: Boolean) {
-        tab.label.setTextColor(if (selected) activeTabColor() else inactiveTabColor())
-        tab.label.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-        tab.indicator.setBackgroundColor(if (selected) activeTabColor() else 0x00000000)
+        tab.root.background = if (selected) {
+            roundedBg(if (isNight()) accentColor() else primaryTextColor(), 999)
+        } else {
+            null
+        }
+        tab.label.setTextColor(if (selected) 0xFFFFFFFF.toInt() else secondaryTextColor())
+        tab.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        tab.label.textSize = 15f
     }
 
     /** 选中标签的颜色：跟随主题的强调色，深浅色模式下都清晰。 */
@@ -1139,7 +1289,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         titleRow.orientation = LinearLayout.HORIZONTAL
         titleRow.gravity = android.view.Gravity.CENTER_VERTICAL
 
-        val enable = CheckBox(this)
+        val enable = CheckBox(this).also { styleCheck(it) }
         enable.text = "第 ${index + 1} 段 ${range.label()}"
         enable.isChecked = range.enabled
         enable.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -1155,7 +1305,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(titleRow)
 
         // ---- 上班 ----
-        val workStartMaster = CheckBox(this)
+        val workStartMaster = CheckBox(this).also { styleCheck(it) }
         workStartMaster.text = "上班提醒"
         workStartMaster.isChecked = range.remindWorkStart
         card.addView(workStartMaster)
@@ -1195,7 +1345,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         // ---- 下班 ----
-        val workEndMaster = CheckBox(this)
+        val workEndMaster = CheckBox(this).also { styleCheck(it) }
         workEndMaster.text = "下班提醒"
         workEndMaster.isChecked = range.remindWorkEnd
         card.addView(workEndMaster)
@@ -1234,7 +1384,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         // ---- 休息 ----
-        val breakMaster = CheckBox(this)
+        val breakMaster = CheckBox(this).also { styleCheck(it) }
         breakMaster.text = "休息提醒"
         // 休息没有单独的「总开关」字段，用「开始或结束任一开启」表示
         breakMaster.isChecked = range.remindBreakStart || range.remindBreakEnd
@@ -1443,7 +1593,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         title.text = "$label"
         row.addView(title)
 
-        val input = EditText(this)
+        val input = EditText(this).also { styleEdit(it) }
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         // 用程序设值会触发 afterTextChanged，先标记为「初始化中」，
         // 避免刚建好就回写一次、干扰用户输入。
@@ -1488,7 +1638,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /** 生成一个带回调的复选框。 */
     private fun reminderCheck(text: String, checked: Boolean, onChange: (Boolean) -> Unit): CheckBox {
-        val box = CheckBox(this)
+        val box = CheckBox(this).also { styleCheck(it) }
         box.text = text
         box.isChecked = checked
         box.setOnCheckedChangeListener { _, value -> onChange(value) }
@@ -1659,6 +1809,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /**
+     * 折叠开关行：细项默认收起，点按展开/收起。
+     * 减少首屏开关数量，常用设置一眼看完，细项按需调整。
+     */
+    private fun addDetailToggle(parent: LinearLayout, container: LinearLayout, text: String = "细项设置") {
+        container.visibility = View.GONE
+        container.setPadding(dp(16), 0, 0, dp(4))
+        val toggle = TextView(this)
+        toggle.text = "$text  ›"
+        toggle.textSize = 14f
+        toggle.setTextColor(accentColor())
+        toggle.setPadding(0, dp(8), 0, dp(8))
+        toggle.isClickable = true
+        toggle.isFocusable = true
+        toggle.setOnClickListener {
+            val expand = container.visibility != View.VISIBLE
+            container.visibility = if (expand) View.VISIBLE else View.GONE
+            toggle.text = if (expand) "收起$text" else "$text  ›"
+        }
+        parent.addView(toggle)
+        parent.addView(container)
+    }
+
+    /**
      * 应用图标切换区：每个变体一行（预览图 + 单选），点选立即切换桌面图标。
      * 当前选中项以系统组件启用状态为准（AppIcon.current），不只看本地记录。
      */
@@ -1676,7 +1849,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
-            row.setPadding(0, dp(6), 0, dp(6))
+            row.background = roundedBg(cardColor(), 16, themeDividerColor())
+            row.setPadding(dp(12), dp(10), dp(12), dp(10))
+            row.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, dp(4), 0, dp(4)) }
 
             val preview = ImageView(this)
             preview.setImageResource(variant.iconRes)
@@ -1686,6 +1864,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             row.addView(preview)
 
             val radio = RadioButton(this)
+            radio.buttonTintList = ColorStateList.valueOf(accentColor())
+            radio.textSize = 15f
+            radio.setTextColor(primaryTextColor())
             radio.text = variant.label
             radio.isChecked = variant.key == current.key
             radio.setPadding(dp(12), 0, 0, 0)
@@ -1696,6 +1877,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (AppIcon.current(this).key != variant.key) {
                     if (AppIcon.apply(this, variant)) {
                         radios.forEach { it.isChecked = it === radio }
+                        // 常驻通知图标同步刷新（不重置排程）
+                        try {
+                            if (Settings.enabled(this)) {
+                                startService(
+                                    Intent(this, ClockService::class.java)
+                                        .setAction(ClockService.REFRESH_NOTIFICATION)
+                                )
+                            }
+                        } catch (_: Throwable) {
+                            // 通知下次更新时也会同步，不阻断切换
+                        }
                         statusView?.text =
                             "桌面图标已切换为「${variant.label}」。" +
                                 "若桌面没立刻变化，稍等片刻或重启启动器；" +
@@ -1716,7 +1908,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     /** 创建一个带自动保存的开关，并添加到指定容器。 */
     private fun makeSwitch(parent: LinearLayout, text: String, checked: Boolean): Switch {
-        val view = Switch(this)
+        val view = Switch(this).also { styleSwitch(it) }
+        styleSwitch(view)
         view.text = text
         view.isChecked = checked
         view.setOnCheckedChangeListener { _, _ -> onSettingChanged() }

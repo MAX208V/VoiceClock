@@ -62,6 +62,17 @@ jobs:
           fi
           echo "APK 直链: https://github.com/$GITHUB_REPOSITORY/releases/download/latest/voiceclock-debug.apk"
 
+      # 工作流运行页（Actions -> 本次运行 -> Artifacts）也可直接下载
+      # 本次编译的 APK：archive: false 表示单文件直出，不打包成 zip。
+      - name: Upload APK to workflow run page
+        if: steps.assemble.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: voiceclock-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          archive: false
+          retention-days: 30
+
       - name: Static check - no duplicate addView of self-adding factory
         run: |
           # addButton / makeSwitch 内部已经调用 parent.addView(...)，

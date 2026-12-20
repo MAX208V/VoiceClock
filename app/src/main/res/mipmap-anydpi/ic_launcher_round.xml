@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  应用图标标记：按手绘参考图重绘的几何骨架，扁平科技风。
-  三条斜笔互相平行（dx/dy = 0.4），三段横杠等距（150），统一笔宽、方切口、尖角连接；
-  深墨底 + 白色骨架 + 一条蓝色长斜笔。无渐变、无阴影、无描边装饰。
+  应用图标标记 v2：按手绘草图重绘，锐利现代化方向。
+  结构压低（宽大于高），三条斜笔平行且斜度加大（dx/dy = 0.6，约 31°），
+  笔宽收细至 60，端头切尖（水平/斜切/垂直切口），无渐变、无阴影。
+  深墨底 + 白色骨架 + 一条蓝色长斜笔。
 -->
 <!-- 圆形图标兜底。圆用两段 180° 弧拼接，保证渲染正确。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -13,22 +14,16 @@
     <path
         android:fillColor="#101418"
         android:pathData="M512,0 A512,512 0 1,1 512,1024 A512,512 0 1,1 512,0 Z" />
-    <!-- 左上斜笔 + 中横杠（末端接入中斜笔） -->
+    <!-- 左上斜笔 + 中横杠（顶端水平切口，末端接入中斜笔） -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="80"
-        android:strokeLineCap="butt"
-        android:strokeLineJoin="miter"
-        android:pathData="M 452,232 L 344,502 L 512,502" />
-    <!-- 下横杠 + 中斜笔 + 上横杠（阶梯形骨架） -->
+        android:fillColor="#FFFFFF"
+        android:pathData="M 483.4,247.0 L 305.3,543.8 L 539.6,543.8 L 539.6,480.2 L 417.6,480.2 L 557.6,247.0 Z" />
+    <!-- 下横杠 + 中斜笔 + 上横杠（两端斜切尖角） -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="80"
-        android:strokeLineCap="butt"
-        android:strokeLineJoin="miter"
-        android:pathData="M 232,652 L 452,652 L 572,352 L 792,352" />
-    <!-- 右侧长斜笔（蓝色点缀）：填充多边形，顶边与上横杠顶边齐平 -->
+        android:fillColor="#FFFFFF"
+        android:pathData="M 174.9,681.6 L 445.2,681.6 L 610.6,406.0 L 816.2,406.0 L 854.4,342.4 L 574.6,342.4 L 409.2,618.0 L 213.1,618.0 Z" />
+    <!-- 右侧长斜笔（蓝色点缀）：顶边与上横杠齐平，底端垂直切口收尖 -->
     <path
         android:fillColor="#3B82F6"
-        android:pathData="M 665,312 L 751,312 L 553,807 L 479,777 Z" />
+        android:pathData="M 723.0,342.4 L 519.6,681.3 L 519.6,804.9 L 797.1,342.4 Z" />
 </vector>

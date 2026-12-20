@@ -63,12 +63,12 @@ object OutputHelper {
 
     /** 播报音频属性当前实际路由到的输出设备（旧系统返回空）。 */
     private fun routedDevices(manager: AudioManager): List<AudioDeviceInfo> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyList()
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
-        return manager.getDevicesForAttributes(attributes)
+        return manager.getAudioDevicesForAttributes(attributes)
     }
 
     /** 当前实际输出的显示名，与 isHeadsetConnected 用同一套路由判定。 */

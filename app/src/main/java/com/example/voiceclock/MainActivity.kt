@@ -326,7 +326,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addButton(offWorkDetail, "＋ 添加时段") { addOffWorkRange() }
 
-        addLabel(offWorkDetail, "生效星期（所有时段共用）", 15f)
+        addLabel(offWorkDetail, "生效星期", 15f)
         val offWorkDayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
         // 7 个复选框排成一行会被挤出屏幕（周六、周日看不到），
         // 改为每行 4 个自动换行，与报时页星期选择保持一致。
@@ -359,14 +359,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             offWorkDetail.addView(dayRow)
         }
 
+        // ---- 设备与振动（默认折叠） ----
+        val offDeviceDetail = LinearLayout(this)
+        offDeviceDetail.orientation = LinearLayout.VERTICAL
+        addDetailToggle(offWorkDetail, offDeviceDetail, "设备与振动", section = true)
         // ---- 播报输出设备 ----
-        addLabel(offWorkDetail, "播报输出设备", 15f)
+        addLabel(offDeviceDetail, "输出设备", 15f)
         val deviceStatus = TextView(this)
         deviceStatus.textSize = 12f
         deviceStatus.setPadding(0, dp(2), 0, dp(6))
         deviceStatus.text = currentOutputDescription()
         offWorkDeviceStatusRef = deviceStatus
-        offWorkDetail.addView(deviceStatus)
+        offDeviceDetail.addView(deviceStatus)
 
         offWorkDevicePolicySpinner = Spinner(this).also { styleSpinner(it) }
         val policyLabels = DevicePolicy.values().map { it.label() }
@@ -386,19 +390,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        offWorkDetail.addView(offWorkDevicePolicySpinner)
+        offDeviceDetail.addView(offWorkDevicePolicySpinner)
 
-        addLabel(offWorkDetail, "默认振动；关闭「播报时振动」后只播报不振动。", 13f)
-        // 注意：这两个开关必须加到 offWorkDetail，之前误加到 root（报时页），
+        // 注意：振动开关必须加到上下班页容器，之前误加到 root（报时页），
         // 导致在「上下班提醒」页看不到振动开关。
         offWorkVibrateSwitch = makeSwitch(
-            offWorkDetail, "播报时振动", OffWorkSettingsStorage.load(this).vibrate
+            offDeviceDetail, "播报时振动", OffWorkSettingsStorage.load(this).vibrate
         )
         val vibrateLabels = listOf("短振", "长振", "两次短振")
         val vibrateValues = VibrateMode.values()
 
         // 上下班振动模式
-        addLabel(offWorkDetail, "上下班振动模式（上班前/上班/下班前/下班）", 15f)
+        addLabel(offDeviceDetail, "振动模式", 15f)
         offWorkVibrateModeSpinner = Spinner(this).also { styleSpinner(it) }
         offWorkVibrateModeSpinner?.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, vibrateLabels
@@ -414,10 +417,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        offWorkDetail.addView(offWorkVibrateModeSpinner)
+        offDeviceDetail.addView(offWorkVibrateModeSpinner)
 
         // 休息振动模式
-        addLabel(offWorkDetail, "休息振动模式（休息前/休息开始/休息结束）", 15f)
+        addLabel(offDeviceDetail, "休息振动", 15f)
         offWorkBreakVibrateModeSpinner = Spinner(this).also { styleSpinner(it) }
         offWorkBreakVibrateModeSpinner?.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, vibrateLabels
@@ -435,12 +438,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        offWorkDetail.addView(offWorkBreakVibrateModeSpinner)
+        offDeviceDetail.addView(offWorkBreakVibrateModeSpinner)
 
+        // ---- 铃声与试听（默认折叠） ----
+        val offChimeDetail = LinearLayout(this)
+        offChimeDetail.orientation = LinearLayout.VERTICAL
+        addDetailToggle(offWorkDetail, offChimeDetail, "铃声与试听", section = true)
         // ---- 提醒铃声 ----
         // 与报时页共用同一套铃声组件，两处只是绑定的配置不同
         val offWorkChime = buildChimeSection(
-            parent = offWorkDetail,
+            parent = offChimeDetail,
             load = {
                 val cur = OffWorkSettingsStorage.load(this)
                 ChimeSectionState(cur.chimeEnabled, cur.chimeSource, cur.chimeUri, cur.chimeLabel)
@@ -466,7 +473,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         offWorkChimeStatus = offWorkChime.statusView
 
         // 试听：合并为一个按钮 + 类型选择，避免四个按钮占满一屏
-        addLabel(offWorkDetail, "试听提醒", 15f)
         val previewKinds = listOf(
             ReminderKind.ON_START to "上班到点",
             ReminderKind.ON_END to "下班到点",
@@ -480,8 +486,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             previewKinds.map { it.second }
         )
         offWorkPreviewSpinner = previewSpinner
-        offWorkDetail.addView(previewSpinner)
-        addButton(offWorkDetail, "试听所选提醒") {
+        offChimeDetail.addView(previewSpinner)
+        addButton(offChimeDetail, "试听所选提醒") {
             val index = previewSpinner.selectedItemPosition
             val kind = previewKinds.getOrNull(index)?.first ?: ReminderKind.ON_END
             previewReminder(kind)
@@ -490,21 +496,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // 首次渲染时段列表
         rebuildOffWorkRanges()
 
+        // ---------- 音频（默认折叠，首屏只留一行） ----------
+        val audioDetail = LinearLayout(this)
+        audioDetail.orientation = LinearLayout.VERTICAL
+        addDetailToggle(root, audioDetail, "音频", section = true)
         // ---------- 音频 ----------
-        addLabel(root, "音频", 20f)
 
         duckSwitch = Switch(this).also { styleSwitch(it) }
         duckSwitch?.text = "压低其他应用音量"
         duckSwitch?.isChecked = extras.duckOthers
         duckSwitch?.setOnCheckedChangeListener { _, _ -> onSettingChanged() }
-        root.addView(duckSwitch)
+        audioDetail.addView(duckSwitch)
 
         // ---- 播报输出设备（与上下班提醒同一套策略） ----
-        addLabel(root, "播报输出设备", 15f)
+        addLabel(audioDetail, "输出设备", 15f)
         val clockDeviceStatus = TextView(this)
         clockDeviceStatus.textSize = 12f
         clockDeviceStatus.setPadding(0, dp(2), 0, dp(4))
-        root.addView(clockDeviceStatus)
+        audioDetail.addView(clockDeviceStatus)
         clockDeviceStatusRef = clockDeviceStatus
 
         clockDevicePolicySpinner = Spinner(this).also { styleSpinner(it) }
@@ -524,14 +533,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        root.addView(clockDevicePolicySpinner)
+        audioDetail.addView(clockDevicePolicySpinner)
 
         refreshClockDeviceStatus()
 
         // 铃声：与上下班提醒共用同一套组件
         // 报时侧用 chimeSource 是否为 SILENT 表示「不播提示音」
         val clockChime = buildChimeSection(
-            parent = root,
+            parent = audioDetail,
             load = {
                 val cur = Settings.extras(this)
                 ChimeSectionState(
@@ -560,11 +569,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
 
         // 提示音波形：点击/拖动选择播放时长
-        addLabel(root, "提示音长度（点按/拖动波形）", 15f)
+        addLabel(audioDetail, "提示音长度（点按/拖动波形）", 15f)
         chimeLengthHint = TextView(this)
         chimeLengthHint?.textSize = 13f
         chimeLengthHint?.setPadding(0, dp(4), 0, dp(4))
-        root.addView(chimeLengthHint)
+        audioDetail.addView(chimeLengthHint)
 
         waveformView = WaveformView(this)
         waveformView?.interactive = true
@@ -575,24 +584,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         waveformView?.onCutChanged = { selectedMs, totalMs ->
             onChimeLengthPicked(selectedMs, totalMs)
         }
-        root.addView(waveformView)
+        audioDetail.addView(waveformView)
         refreshWaveform()
 
-        addButton(root, "试听提示音") { playChimePreview() }
+        addButton(audioDetail, "试听提示音") { playChimePreview() }
 
 
+        // ---------- 预览与试听（默认折叠） ----------
+        val previewDetail = LinearLayout(this)
+        previewDetail.orientation = LinearLayout.VERTICAL
+        addDetailToggle(root, previewDetail, "预览与试听", section = true)
         suppressAutoSave = false
-        addLabel(root, "播报跟随当前输出设备（耳机/蓝牙/扬声器）。", 14f)
 
         previewView = TextView(this)
         previewView?.let { styleCardText(it) }
         previewView?.text = "正在获取天气与节气…"
-        root.addView(previewView)
+        previewDetail.addView(previewView)
 
-        addButton(root, "刷新定位与天气预览") { refreshPreview() }
-        addButton(root, "试听完整播报") { preview(buildPreviewText(), "试听") }
-        addButton(root, "试听当前时间") { preview(BroadcastText.shortTime(ZonedDateTime.now()), "试听") }
-        addButton(root, "查看今日报时记录") {
+        addButton(previewDetail, "刷新预览") { refreshPreview() }
+        addButton(previewDetail, "试听完整播报") { preview(buildPreviewText(), "试听") }
+        addButton(previewDetail, "试听当前时间") { preview(BroadcastText.shortTime(ZonedDateTime.now()), "试听") }
+        addButton(previewDetail, "今日报时记录") {
             try {
                 startActivity(Intent(this, HistoryActivity::class.java))
             } catch (error: Throwable) {
@@ -600,9 +612,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
-        addLabel(root, "锁屏播报由系统闹钟唤醒。", 14f)
-        addButton(root, "设置锁屏报时权限") { openAlarmPermission() }
-        addButton(root, "设置后台电池用量") {
+        addLabel(previewDetail, "锁屏播报由系统闹钟唤醒。", 14f)
+        addButton(previewDetail, "锁屏报时权限") { openAlarmPermission() }
+        addButton(previewDetail, "后台电池用量") {
             try {
                 startActivity(
                     Intent(
@@ -616,7 +628,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         // ---------- 排程 ----------
-        addLabel(root, "报时模式", 20f)
+        addLabel(root, "排程", 20f)
         suppressAutoSave = true
 
         modeSpinner = Spinner(this).also { styleSpinner(it) }
@@ -650,7 +662,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        addLabel(root, "每周哪些天", 20f)
+        addLabel(root, "每周哪些天", 15f)
         val dayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
         var index = 0
         while (index < dayNames.size) {
@@ -670,7 +682,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             root.addView(row)
         }
 
-        addLabel(root, "每天的报时时段", 20f)
+        addLabel(root, "每天的报时时段", 15f)
         addLabel(root, "含开始、不含结束；起止相同为全天，结束早于开始为跨午夜。", 13f)
         slots.addAll(saved.slots)
         slotContainer = LinearLayout(this)
@@ -1812,23 +1824,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * 折叠开关行：细项默认收起，点按展开/收起。
      * 减少首屏开关数量，常用设置一眼看完，细项按需调整。
      */
-    private fun addDetailToggle(parent: LinearLayout, container: LinearLayout, text: String = "细项设置") {
+    private fun addDetailToggle(
+        parent: LinearLayout,
+        container: LinearLayout,
+        text: String = "细项设置",
+        section: Boolean = false
+    ): TextView {
         container.visibility = View.GONE
-        container.setPadding(dp(16), 0, 0, dp(4))
+        if (!section) container.setPadding(dp(16), 0, 0, dp(4))
         val toggle = TextView(this)
-        toggle.text = "$text  ›"
-        toggle.textSize = 14f
-        toggle.setTextColor(accentColor())
-        toggle.setPadding(0, dp(8), 0, dp(8))
+        toggle.tag = text
+        toggle.text = "$text  +"
+        if (section) {
+            toggle.textSize = 20f
+            toggle.setTextColor(primaryTextColor())
+            toggle.setTypeface(null, Typeface.BOLD)
+            toggle.setPadding(0, dp(26), 0, dp(6))
+        } else {
+            toggle.textSize = 14f
+            toggle.setTextColor(accentColor())
+            toggle.setPadding(0, dp(8), 0, dp(8))
+        }
         toggle.isClickable = true
         toggle.isFocusable = true
         toggle.setOnClickListener {
             val expand = container.visibility != View.VISIBLE
             container.visibility = if (expand) View.VISIBLE else View.GONE
-            toggle.text = if (expand) "收起$text" else "$text  ›"
+            val base = toggle.tag as? String ?: text
+            toggle.text = if (expand) "$base  −" else "$base  +"
         }
         parent.addView(toggle)
         parent.addView(container)
+        return toggle
     }
 
     /**
@@ -1836,14 +1863,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
      * 当前选中项以系统组件启用状态为准（AppIcon.current），不只看本地记录。
      */
     private fun buildIconSection(root: LinearLayout) {
-        addLabel(root, "应用图标", 20f)
+        val current = AppIcon.current(this)
+        val iconDetail = LinearLayout(this)
+        iconDetail.orientation = LinearLayout.VERTICAL
+        val iconToggle = addDetailToggle(
+            root, iconDetail, "应用图标 · ${current.label}", section = true
+        )
         addLabel(
-            root,
-            "点选后桌面图标立即更换。透明底效果取决于启动器，" +
-                "个别启动器会给图标自动垫底色；深色壁纸选白色标记，浅色壁纸选深色标记。",
+            iconDetail,
+            "点选立即更换桌面与通知图标。透明底效果取决于启动器，" +
+                "个别启动器会给图标自动垫底色。",
             13f
         )
-        val current = AppIcon.current(this)
         val radios = ArrayList<RadioButton>()
         AppIcon.variants.forEach { variant ->
             val row = LinearLayout(this)
@@ -1877,6 +1908,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (AppIcon.current(this).key != variant.key) {
                     if (AppIcon.apply(this, variant)) {
                         radios.forEach { it.isChecked = it === radio }
+                        iconToggle.tag = "应用图标 · ${variant.label}"
+                        iconToggle.text = "应用图标 · ${variant.label}  −"
                         // 常驻通知图标同步刷新（不重置排程）
                         try {
                             if (Settings.enabled(this)) {
@@ -1902,7 +1935,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             row.setOnClickListener { select() }
             radio.setOnClickListener { select() }
-            root.addView(row)
+            iconDetail.addView(row)
         }
     }
 

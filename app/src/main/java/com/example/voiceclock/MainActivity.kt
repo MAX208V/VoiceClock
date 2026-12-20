@@ -569,6 +569,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     duckOthers = true,
                     chimeMaxSeconds = 0,
                     placeName = ""
+                )
             )
             // 时段、星期、振动模式在各自控件回调里已落盘，
             // 这里只同步总开关与两个布尔开关，避免用旧值覆盖新选择

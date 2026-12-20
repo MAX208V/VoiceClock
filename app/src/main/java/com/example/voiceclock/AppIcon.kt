@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Build
 
 /**
  * 桌面图标变体切换。
@@ -166,25 +165,27 @@ object AppIcon {
      * - 强调色：随变体切换。
      * 大图标渲染失败时只保留小图标，不影响通知发出。
      */
-    fun applyToNotification(context: Context, builder: Notification.Builder) {
+    /**
+     * 同上，并返回大图标位图（渲染失败为 null），
+     * 供带 BigTextStyle 的通知设置展开态大图标（展开默认隐藏大图标）。
+     */
+    fun applyToNotification(context: Context, builder: Notification.Builder): Bitmap? {
         // 优先用用户点选保存的变体，避免组件状态未同步时通知仍是旧图标
         val variant = saved(context) ?: current(context)
         builder.setSmallIcon(variant.notificationIconRes)
         builder.setColor(variant.notificationColor)
-        try {
-            val drawable = context.getDrawable(variant.iconRes) ?: return
+        return try {
+            val drawable = context.getDrawable(variant.iconRes) ?: return null
             val size = 192
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             drawable.setBounds(0, 0, size, size)
             drawable.draw(canvas)
             builder.setLargeIcon(bitmap)
-            // 展开态（BigText）默认隐藏大图标，显式设置后展开也能看到变体全图
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                builder.setBigLargeIcon(bitmap)
-            }
+            bitmap
         } catch (_: Throwable) {
             // 大图标只是锦上添花，失败不阻断通知
+            null
         }
     }
 

@@ -159,18 +159,26 @@ class ChimePlayer(context: Context) {
             } else {
                 val key = Integer.toHexString(uriString.hashCode())
                 val cached = File(appContext.cacheDir, "chime_$key.dat")
-                if (!cached.exists() || cached.length() == 0L) {
-                    val input = appContext.contentResolver.openInputStream(uri)
-                    if (input == null) {
-                        null
-                    } else {
-                        input.use { src ->
-                            cached.outputStream().use { dst -> src.copyTo(dst, 64 * 1024) }
-                        }
-                        cached
-                    }
+                // 每次都重新读取覆盖缓存：系统铃声 URI 可能是别名
+                // （如 content://settings/system/...），指向的声音会变，
+                // 沿用旧缓存会播出之前的/默认的铃声，表现为「选了却还是默认音」。
+                val input = appContext.contentResolver.openInputStream(uri)
+                if (input == null) {
+                    null
                 } else {
-                    cached
+                    // 先复制到临时文件再改名替换，避免覆盖正在播放的缓存；
+                    // 复制一半失败时只删临时文件，不留残缺音频
+                    val temp = File(appContext.cacheDir, "chime_$key.tmp${System.nanoTime()}")
+                    try {
+                        input.use { src ->
+                            temp.outputStream().use { dst -> src.copyTo(dst, 64 * 1024) }
+                        }
+                        if (cached.exists()) cached.delete()
+                        if (temp.renameTo(cached)) cached else temp
+                    } catch (error: Throwable) {
+                        try { temp.delete() } catch (_: Throwable) { }
+                        throw error
+                    }
                 }
             }
             source?.takeIf { it.length() > 0L }
@@ -184,16 +192,36 @@ class ChimePlayer(context: Context) {
         // 先把 URI 落到本地缓存文件。content:// 直接交给 MediaPlayer，在缺少
         // 音频读取权限或 provider 行为异常的机型上会失败，而失败被回退逻辑吞掉，
         // 用户看到的就是「选了系统铃声，试听却只响内置提示音」。
-        val local = materializeUri(uriString)
-        if (local == null) {
-            lastProblem = "系统铃声无法读取（可能缺少音频读取权限，或文件已失效）"
-            playRaw(R.raw.time_chime, maxSeconds, token, onDone)
-            return
-        }
+        // 复制在后台线程做：铃声文件大或系统铃声服务响应慢时，
+        // 不阻塞主线程界面，也不拖慢后续播报的调度。
+        Thread {
+            val local = materializeUri(uriString)
+            handler.post {
+                // 复制期间用户已停止或改播别的，丢弃这次结果
+                if (token != session) return@post
+                startUriPlayer(uriString, local, maxSeconds, token, onDone)
+            }
+        }.start()
+    }
+
+    private fun startUriPlayer(
+        uriString: String,
+        local: File?,
+        maxSeconds: Int,
+        token: Int,
+        onDone: () -> Unit
+    ) {
         val mp = MediaPlayer()
         try {
             mp.setAudioAttributes(audioAttributes())
-            mp.setDataSource(local.absolutePath)
+            if (local != null) {
+                mp.setDataSource(local.absolutePath)
+            } else {
+                // 复制读取失败时再直连 URI 试一次（部分机型直连可播、
+                // openInputStream 却被权限拦），都失败才回退内置音
+                Log.w(TAG, "系统铃声复制失败，改直连 URI 播放: $uriString")
+                mp.setDataSource(appContext, Uri.parse(uriString))
+            }
             mp.setOnPreparedListener { prepared ->
                 // 关键：迟到的 prepared 回调（用户已重新点试听）必须丢弃，
                 // 否则会与新的播放器同时出声，造成重叠。

@@ -333,14 +333,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         addButton(offWorkDetail, "试听下班提醒") { previewReminder(ReminderKind.ON_END) }
 
-        // 音频：与报时页同一套共享实现、同一份全局设置（总开关关闭时也可先配置）
-        buildAudioSection(offRoot)
+        // 音频：与报时页同一套共享实现，铃声本页单独储存（总开关关闭时也可先配置）
+        buildAudioSection(offRoot, ChimeScope.OFFWORK)
 
         // 首次渲染时段列表
         rebuildOffWorkRanges()
 
-        // ---------- 音频（默认折叠）：与上下班页同一套共享实现、同一份全局设置 ----------
-        buildAudioSection(root)
+        // ---------- 音频（默认折叠）：与上下班页同一套共享实现，铃声本页单独储存 ----------
+        buildAudioSection(root, ChimeScope.CLOCK)
         suppressAutoSave = false
 
         // ---------- 排程 ----------
@@ -440,7 +440,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode != REQUEST_PICK_CHIME || resultCode != RESULT_OK) return
+        val scope = when (requestCode) {
+            REQUEST_PICK_CHIME_CLOCK -> ChimeScope.CLOCK
+            REQUEST_PICK_CHIME_OFFWORK -> ChimeScope.OFFWORK
+            else -> return
+        }
+        if (resultCode != RESULT_OK) return
         try {
             val uri: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             // 部分 ROM 在选择「默认」时返回 Uri.EMPTY 而不是 null，
@@ -454,8 +459,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Throwable) {
                 "系统铃声"
             }
-            // 全局一份：双写存储并刷新两页「当前：xxx」
+            // 只存本页：另一页铃声保持不变
             saveChimeState(
+                scope,
                 ChimeSectionState(
                     enabled = true,
                     source = ChimeSource.SYSTEM,
@@ -463,7 +469,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     label = label
                 )
             )
-            statusView?.text = "提示音已设为：$label"
+            statusView?.text = "${scope.label}提示音已设为：$label"
+            // 立即试听一次选中的铃声：播不出来会回退内置并在状态里说明原因，
+            // 避免「选了却还是默认音」时无从判断
+            try {
+                val player = chime()
+                player.play(ChimeSource.SYSTEM, uri.toString(), 0) {
+                    mainHandler.post {
+                        player.lastProblem?.let { problem ->
+                            statusView?.text = "已保存，但试听回退内置提示音：$problem"
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                // 试听失败不影响保存结果
+            }
             // 读取系统铃声需要音频权限，缺失会导致播放回退成内置音
             ensureAudioReadPermission()
         } catch (error: Throwable) {
@@ -1187,35 +1207,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /** 一页「音频」区的刷新入口。 */
     class AudioSectionView(val refresh: () -> Unit)
 
-    /** 读取全局提示音状态（以报时存储为准，上下班存储与之同步）。 */
-    private fun loadChimeState(): ChimeSectionState {
-        val cur = Settings.extras(this)
-        return ChimeSectionState(
-            enabled = cur.chimeSource != ChimeSource.SILENT,
-            source = cur.chimeSource,
-            uri = cur.chimeUri,
-            label = cur.chimeLabel
-        )
+    /** 铃声归属：语音播报与上下班提醒各自储存，界面实现共用同一套。 */
+    enum class ChimeScope(val label: String) {
+        CLOCK("语音播报"),
+        OFFWORK("上下班提醒")
     }
 
-    /** 保存全局提示音：报时与上下班两处存储一起写，两页界面一起刷新。 */
-    private fun saveChimeState(state: ChimeSectionState) {
-        val source = Extras.resolveChimeSource(state.enabled, state.source)
-        val cur = Settings.extras(this)
-        Settings.saveExtras(
-            this,
-            cur.copy(chimeSource = source, chimeUri = state.uri, chimeLabel = state.label)
-        )
-        val off = OffWorkSettingsStorage.load(this)
-        OffWorkSettingsStorage.save(
-            this,
-            off.copy(
-                chimeEnabled = state.enabled,
-                chimeSource = source,
-                chimeUri = state.uri,
-                chimeLabel = state.label
+    /** 读取某一页的提示音状态（两页各自储存，互不影响）。 */
+    private fun loadChimeState(scope: ChimeScope): ChimeSectionState = when (scope) {
+        ChimeScope.CLOCK -> {
+            val cur = Settings.extras(this)
+            ChimeSectionState(
+                enabled = cur.chimeSource != ChimeSource.SILENT,
+                source = cur.chimeSource,
+                uri = cur.chimeUri,
+                label = cur.chimeLabel
             )
-        )
+        }
+        ChimeScope.OFFWORK -> {
+            val off = OffWorkSettingsStorage.load(this)
+            ChimeSectionState(
+                enabled = off.chimeEnabled && off.chimeSource != ChimeSource.SILENT,
+                source = off.chimeSource,
+                uri = off.chimeUri,
+                label = off.chimeLabel
+            )
+        }
+    }
+
+    /** 保存某一页的提示音：只写该页存储，另一页保持不变。 */
+    private fun saveChimeState(scope: ChimeScope, state: ChimeSectionState) {
+        val source = Extras.resolveChimeSource(state.enabled, state.source)
+        when (scope) {
+            ChimeScope.CLOCK -> {
+                val cur = Settings.extras(this)
+                Settings.saveExtras(
+                    this,
+                    cur.copy(chimeSource = source, chimeUri = state.uri, chimeLabel = state.label)
+                )
+            }
+            ChimeScope.OFFWORK -> {
+                val off = OffWorkSettingsStorage.load(this)
+                OffWorkSettingsStorage.save(
+                    this,
+                    off.copy(
+                        chimeEnabled = state.enabled,
+                        chimeSource = source,
+                        chimeUri = state.uri,
+                        chimeLabel = state.label
+                    )
+                )
+            }
+        }
         refreshAudioSections()
         notifyServiceReload()
     }
@@ -1231,26 +1274,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * 对齐旧版本遗留的两处音频存量。
-     *
-     * 音频已合并为全局一份；若上下班存储与报时存储不一致
-     * （例如旧版上下班提示音默认关、报时默认开），以报时为准同步一次，
-     * 之后两页看到与实际播放的都是同一份设置。
+     * 对齐旧版本遗留的播报方式存量（全局一份，以报时存储为准）。
+     * 铃声两页各自储存，不做同步。
      */
     private fun reconcileSharedAudioSettings() {
         try {
             val cur = Settings.extras(this)
             val off = OffWorkSettingsStorage.load(this)
-            val synced = off.copy(
-                devicePolicy = cur.devicePolicy,
-                chimeEnabled = cur.chimeSource != ChimeSource.SILENT,
-                chimeSource = cur.chimeSource,
-                chimeUri = cur.chimeUri,
-                chimeLabel = cur.chimeLabel
-            )
-            if (synced != off) OffWorkSettingsStorage.save(this, synced)
+            if (off.devicePolicy != cur.devicePolicy) {
+                OffWorkSettingsStorage.save(this, off.copy(devicePolicy = cur.devicePolicy))
+            }
         } catch (_: Throwable) {
-            // 对齐失败不阻断界面，下次改动音频设置时仍会双写同步
+            // 对齐失败不阻断界面，下次改动播报方式时仍会双写同步
         }
     }
 
@@ -1262,10 +1297,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /**
      * 构建一页的「音频」区：播报方式 + 提示音，默认折叠。
      *
-     * 报时页与上下班页共用这一套实现、同一份全局设置：
-     * 任一页改动都会双写存储并刷新两页，不会出现两页不一致。
+     * 报时页与上下班页共用这一套实现；播报方式是全局一份，
+     * 提示音（铃声）两页各自储存、互不影响。
      */
-    private fun buildAudioSection(parent: LinearLayout) {
+    private fun buildAudioSection(parent: LinearLayout, scope: ChimeScope) {
         val detail = LinearLayout(this)
         detail.orientation = LinearLayout.VERTICAL
         addDetailToggle(parent, detail, "音频", section = true)
@@ -1297,12 +1332,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val chimeView = buildChimeSection(
             parent = detail,
-            load = { loadChimeState() },
-            save = { saveChimeState(it) },
+            load = { loadChimeState(scope) },
+            save = { saveChimeState(scope, it) },
             title = "提示音",
             switchText = "播报前播放提示音",
             pickerTitle = "选择提示音",
-            requestCode = REQUEST_PICK_CHIME
+            requestCode = when (scope) {
+                ChimeScope.CLOCK -> REQUEST_PICK_CHIME_CLOCK
+                ChimeScope.OFFWORK -> REQUEST_PICK_CHIME_OFFWORK
+            }
         )
 
         fun refresh() {
@@ -2245,6 +2283,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     companion object {
-        private const val REQUEST_PICK_CHIME = 21
+        private const val REQUEST_PICK_CHIME_CLOCK = 21
+        private const val REQUEST_PICK_CHIME_OFFWORK = 22
     }
 }

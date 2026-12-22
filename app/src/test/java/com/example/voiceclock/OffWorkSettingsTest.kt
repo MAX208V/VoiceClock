@@ -55,7 +55,7 @@ class OffWorkSettingsTest {
         val settings = OffWorkSettings(
             enabled = true,
             ranges = listOf(TimeRange(9, 0, 18, 0, advanceStartMinutes = 20,
-                remindWorkStart = true, remindBeforeStart = true)),
+                remindOnStart = true, remindBeforeStart = true)),
             weekdays = setOf(1, 2, 3, 4, 5)
         )
         val now = date("2026-11-27T07:00:00")
@@ -239,14 +239,13 @@ class OffWorkSettingsTest {
         val settings = OffWorkSettings(
             enabled = true,
             ranges = listOf(TimeRange(9, 0, 18, 0,
-                remindWorkStart = false,
-                remindBeforeStart = true, remindOnStart = true,
-                advanceStartMinutes = 10)),
+                remindBeforeStart = true, remindOnStart = false,
+                advanceMinutesList = listOf(5))),
             weekdays = setOf(1, 2, 3, 4, 5)
         )
         val kinds = settings.upcomingReminders(date("2026-11-27T07:00:00"), days = 0).map { it.kind }
-        assertFalse("上班总开关关闭后不应有上班前提醒", kinds.contains(ReminderKind.BEFORE_START))
-        assertFalse("上班总开关关闭后不应有上班到点提醒", kinds.contains(ReminderKind.ON_START))
+        assertFalse("上班提醒关着时选了提前档位也不应有上班前提醒", kinds.contains(ReminderKind.BEFORE_START))
+        assertFalse("上班提醒关着时不应有上班到点提醒", kinds.contains(ReminderKind.ON_START))
         assertTrue("下班提醒不受影响", kinds.contains(ReminderKind.ON_END))
     }
 
@@ -254,9 +253,8 @@ class OffWorkSettingsTest {
         val settings = OffWorkSettings(
             enabled = true,
             ranges = listOf(TimeRange(9, 0, 18, 0,
-                remindWorkEnd = false,
-                remindBeforeEnd = true, remindOnEnd = true,
-                advanceEndMinutes = 5)),
+                remindBeforeEnd = true, remindOnEnd = false,
+                advanceMinutesList = listOf(5))),
             weekdays = setOf(1, 2, 3, 4, 5)
         )
         val kinds = settings.upcomingReminders(date("2026-11-27T07:00:00"), days = 0).map { it.kind }
@@ -385,7 +383,7 @@ class OffWorkSettingsTest {
         val settings = OffWorkSettings(
             enabled = true,
             ranges = listOf(TimeRange(9, 0, 18, 0,
-                remindWorkStart = true, remindBeforeStart = true, advanceStartMinutes = 23,
+                remindOnStart = true, remindBeforeStart = true, advanceStartMinutes = 23,
                 remindBeforeEnd = true, advanceEndMinutes = 13)),
             weekdays = setOf(1, 2, 3, 4, 5)
         )

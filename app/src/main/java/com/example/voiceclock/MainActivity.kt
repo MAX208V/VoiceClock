@@ -1027,8 +1027,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     advanceStartMinutes = ladder.firstOrNull() ?: it.advanceStartMinutes,
                     advanceEndMinutes = ladder.firstOrNull() ?: it.advanceEndMinutes,
                     advanceBreakMinutes = ladder.firstOrNull() ?: it.advanceBreakMinutes,
-                    remindWorkStart = it.remindOnStart || ladder.isNotEmpty(),
-                    remindWorkEnd = it.remindOnEnd || ladder.isNotEmpty()
+                    // 总开关只跟随各自的提醒开关，选提前档位不能绕过开关
+                    remindWorkStart = it.remindOnStart,
+                    remindWorkEnd = it.remindOnEnd
                 )
             }
         }
@@ -1065,7 +1066,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(advanceDetail)
         addLabel(
             advanceDetail,
-            "点「5分钟前」快速开关，或自定义分钟添加；可多档阶梯，不选则不提前。",
+            "点「5分钟前」快速开关，或自定义分钟添加；可多档阶梯，只对已开启的上班/下班/休息提醒生效，不选则不提前。",
             13f
         )
 
@@ -1143,16 +1144,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         advanceDetail.addView(customRow)
 
         // 到点提醒：上班 / 下班 / 休息
-        val onStart = makeSwitch(card, "上班到点提醒", range.remindOnStart)
+        val onStart = makeSwitch(card, "上班提醒（提前+到点）", range.remindOnStart)
         onStart.setOnCheckedChangeListener { _, checked ->
             updateRange(index, rebuild = false) {
-                it.copy(remindOnStart = checked, remindWorkStart = checked || it.remindBeforeStart)
+                it.copy(remindOnStart = checked, remindWorkStart = checked)
             }
         }
-        val onEnd = makeSwitch(card, "下班到点提醒", range.remindOnEnd)
+        val onEnd = makeSwitch(card, "下班提醒（提前+到点）", range.remindOnEnd)
         onEnd.setOnCheckedChangeListener { _, checked ->
             updateRange(index, rebuild = false) {
-                it.copy(remindOnEnd = checked, remindWorkEnd = checked || it.remindBeforeEnd)
+                it.copy(remindOnEnd = checked, remindWorkEnd = checked)
             }
         }
         val onBreak = makeSwitch(

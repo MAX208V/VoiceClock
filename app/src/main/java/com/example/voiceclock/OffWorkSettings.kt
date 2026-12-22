@@ -244,48 +244,51 @@ data class OffWorkSettings(
                 val start = range.startOn(day)
                 val end = if (range.crossesMidnight) range.endOn(day).plusDays(1) else range.endOn(day)
 
-                // 上班前 / 上班到点：受「上班提醒」总开关约束
-                if (range.remindWorkStart) {
+                // 上班提醒：开关关着时提前与到点都不播
+                //（提前档位是上班/下班/休息共用的，不能因为选了档位就绕过开关）
+                if (range.remindOnStart) {
                     // 阶梯提前：列表里每一档各提醒一次（如提前 30/15/5 分钟）
                     range.effectiveAdvanceMinutes(range.remindBeforeStart, range.advanceStartMinutes)
                         .forEach { minutes ->
                             add(result, now, start.minusMinutes(minutes.toLong()),
                                 ReminderKind.BEFORE_START, minutes)
                         }
-                    if (range.remindOnStart) add(result, now, start, ReminderKind.ON_START)
+                    add(result, now, start, ReminderKind.ON_START)
                 }
 
-                // 下班前：受「下班提醒」总开关约束
-                if (range.remindWorkEnd) {
+                // 下班提醒：开关关着时提前与到点都不播
+                if (range.remindOnEnd) {
                     range.effectiveAdvanceMinutes(range.remindBeforeEnd, range.advanceEndMinutes)
                         .forEach { minutes ->
                             add(result, now, end.minusMinutes(minutes.toLong()),
                                 ReminderKind.BEFORE_END, minutes)
                         }
-                    if (range.remindOnEnd) add(result, now, end, ReminderKind.ON_END)
+                    add(result, now, end, ReminderKind.ON_END)
                 }
 
                 // 休息：若配置了自定义区间，用自定义时间；否则用相邻时段间隙
                 if (range.hasCustomBreak) {
                     val breakStart = minuteOfDay(day, range.breakStartMinuteOfDay)
                     val breakEnd = minuteOfDay(day, range.breakEndMinuteOfDay)
-                    range.effectiveAdvanceMinutes(range.remindBeforeBreak, range.advanceBreakMinutes)
-                        .forEach { minutes ->
-                            add(result, now, breakStart.minusMinutes(minutes.toLong()),
-                                ReminderKind.BEFORE_BREAK, minutes)
-                        }
-                    if (range.remindBreakStart) add(result, now, breakStart, ReminderKind.BREAK_START)
+                    if (range.remindBreakStart) {
+                        range.effectiveAdvanceMinutes(range.remindBeforeBreak, range.advanceBreakMinutes)
+                            .forEach { minutes ->
+                                add(result, now, breakStart.minusMinutes(minutes.toLong()),
+                                    ReminderKind.BEFORE_BREAK, minutes)
+                            }
+                        add(result, now, breakStart, ReminderKind.BREAK_START)
+                    }
                     if (range.remindBreakEnd) add(result, now, breakEnd, ReminderKind.BREAK_END)
                 } else if (!anyCustomBreak) {
                     // 自然间隙：这一段的结束 → 休息开始；下一段的开始 → 休息结束。
                     // 只要任一时刻段自定义了休息时间，就整体改用自定义，避免两套规则叠加出重复提醒。
-                    if (hasBreakAfter[index]) {
+                    if (hasBreakAfter[index] && range.remindBreakStart) {
                         range.effectiveAdvanceMinutes(range.remindBeforeBreak, range.advanceBreakMinutes)
                             .forEach { minutes ->
                                 add(result, now, end.minusMinutes(minutes.toLong()),
                                     ReminderKind.BEFORE_BREAK, minutes)
                             }
-                        if (range.remindBreakStart) add(result, now, end, ReminderKind.BREAK_START)
+                        add(result, now, end, ReminderKind.BREAK_START)
                     }
                     if (index > 0 && range.remindBreakEnd) {
                         add(result, now, start, ReminderKind.BREAK_END)

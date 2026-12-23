@@ -204,14 +204,29 @@ data class OffWorkSettings(
         ranges.filter { it.enabled }.sortedBy { it.startHour * 60 + it.startMinute }
 
     /**
-     * 从 now 出发，找到不早于 now 且落在 weekdays 里的第一个「该时刻」。
+     * 该日期是否生效。
+     *
+     * 「工作日」预设（周一至周五）按法定节假日+调休判定：
+     * 放假日不提醒、调休上班日提醒。其余选择（每天/周末/自定义）
+     * 只按星期判定，不受法定安排影响。
+     */
+    fun isEffectiveDay(day: ZonedDateTime): Boolean =
+        if (weekdays == setOf(1, 2, 3, 4, 5)) {
+            WorkCalendar.isStatutoryWorkday(day.toLocalDate())
+        } else {
+            weekdays.contains(day.dayOfWeek.value)
+        }
+
+    /**
+     * 从 now 出发，找到不早于 now 且落在生效日里的第一个「该时刻」。
      * 纯函数，便于单元测试。
      */
     fun nextAllowed(now: ZonedDateTime, target: ZonedDateTime): ZonedDateTime? {
         var candidate = target
         if (candidate.isBefore(now)) candidate = candidate.plusDays(1)
-        repeat(8) {
-            if (weekdays.contains(candidate.dayOfWeek.value) && !candidate.isBefore(now)) return candidate
+        // 春节等长假可达 9 天，搜索窗口要盖过整个假期
+        repeat(16) {
+            if (isEffectiveDay(candidate) && !candidate.isBefore(now)) return candidate
             candidate = candidate.plusDays(1)
         }
         return null
@@ -223,7 +238,7 @@ data class OffWorkSettings(
      * 休息判断：排序后相邻两段的间隙即为休息区间，
      * 前一段的结束 → BREAK_START，后一段的开始 → BREAK_END。
      */
-    fun upcomingReminders(now: ZonedDateTime, days: Int = 3): List<Reminder> {
+    fun upcomingReminders(now: ZonedDateTime, days: Int = 14): List<Reminder> {
         if (!enabled) return emptyList()
         val active = activeRanges()
         if (active.isEmpty()) return emptyList()
@@ -238,7 +253,7 @@ data class OffWorkSettings(
         val result = ArrayList<Reminder>()
         for (dayOffset in 0..days) {
             val day = now.plusDays(dayOffset.toLong())
-            if (!weekdays.contains(day.dayOfWeek.value)) continue
+            if (!isEffectiveDay(day)) continue
 
             for ((index, range) in active.withIndex()) {
                 val start = range.startOn(day)

@@ -447,6 +447,44 @@ class OffWorkSettingsTest {
         assertEquals(emptyList<Int>(), range.effectiveAdvanceMinutes(false, 13))
     }
 
+    @Test fun statutoryWorkdaySkipsHolidayAndIncludesMakeupDay() {
+        // 工作日预设按法定安排：2027-01-01 周五元旦放假不提醒，
+        // 2027-01-31 周日调休上班要提醒（国办发明电〔2026〕10号）
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 18, 0)),
+            weekdays = setOf(1, 2, 3, 4, 5)
+        )
+        assertTrue(
+            settings.upcomingReminders(date("2027-01-01T07:00:00"), days = 0).isEmpty()
+        )
+        assertTrue(
+            settings.upcomingReminders(date("2027-01-31T07:00:00"), days = 0)
+                .any { it.kind == ReminderKind.ON_END }
+        )
+        // 春节假期内不提醒，2月14日调休上班提醒
+        assertTrue(
+            settings.upcomingReminders(date("2027-02-10T07:00:00"), days = 0).isEmpty()
+        )
+        assertTrue(
+            settings.upcomingReminders(date("2027-02-14T07:00:00"), days = 0)
+                .any { it.kind == ReminderKind.ON_END }
+        )
+    }
+
+    @Test fun customWeekdaysIgnoreStatutoryCalendar() {
+        // 自定义星期只按星期判定：选了周五，元旦周五照样提醒
+        val settings = OffWorkSettings(
+            enabled = true,
+            ranges = listOf(TimeRange(9, 0, 18, 0)),
+            weekdays = setOf(5)
+        )
+        assertTrue(
+            settings.upcomingReminders(date("2027-01-01T07:00:00"), days = 0)
+                .any { it.kind == ReminderKind.ON_END }
+        )
+    }
+
     @Test fun firedKeysPruneExpiredAndMalformed() {
         val now = 1_800_000_000_000L
         val recent = OffWorkScheduler.firedKey(ReminderKind.ON_END, now - 60_000)

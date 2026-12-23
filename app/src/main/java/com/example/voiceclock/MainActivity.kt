@@ -320,7 +320,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addLabel(offWorkDetail, "生效星期", 15f)
         buildWeekdayPreset(
             offWorkDetail, offWorkDayChecks,
-            OffWorkSettingsStorage.load(this).weekdays
+            OffWorkSettingsStorage.load(this).weekdays,
+            statutoryWorkday = true
         ) { days ->
             val cur = OffWorkSettingsStorage.load(this)
             OffWorkSettingsStorage.save(this, cur.copy(weekdays = days))
@@ -1662,11 +1663,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent: LinearLayout,
         checks: ArrayList<CheckBox>,
         initial: Set<Int>,
+        statutoryWorkday: Boolean = false,
         onChange: (Set<Int>) -> Unit
     ) {
         val presets = listOf(
             "每天" to setOf(1, 2, 3, 4, 5, 6, 7),
-            "工作日" to setOf(1, 2, 3, 4, 5),
+            // 上下班页的工作日按法定节假日+调休判定，标签写明避免误解
+            (if (statutoryWorkday) "工作日（法定）" else "工作日") to setOf(1, 2, 3, 4, 5),
             "周末" to setOf(6, 7)
         )
         val custom = LinearLayout(this)

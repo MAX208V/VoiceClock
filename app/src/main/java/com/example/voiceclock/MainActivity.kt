@@ -407,6 +407,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(statusView)
         addButton(root, "锁屏报时权限") { openAlarmPermission() }
 
+        // ---------- 界面主题 ----------
+        buildThemeSection(root)
+
         // ---------- 应用图标 ----------
         buildIconSection(root)
 
@@ -592,18 +595,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
 
     // ---------- 现代化 UI 设计令牌 ----------
-    // 与应用图标同一套视觉语言：深墨 + 蓝色强调、圆角卡片、大留白。
-    // 颜色按系统明暗模式切换，不依赖主题属性猜测。
+    // 界面主题：默认（深墨 + 蓝）与宝钗·蘅芜两套，颜色按系统明暗切换。
+    // 宝钗配色取自原文意象：蜜合色棉袄、玫瑰紫比肩褂、葱黄绫裙、
+    // 蘅芜苑雪洞般素净、青纱帐幔、金锁。艳而不奢，半新不旧。
+
+    enum class UiTheme(val key: String, val label: String) {
+        DEFAULT("default", "默认 · 深墨"),
+        BAOCHAI("baochai", "宝钗 · 蘅芜")
+    }
+
+    private fun uiTheme(): UiTheme {
+        val key = getSharedPreferences("ui_theme", MODE_PRIVATE).getString("theme", null)
+        return UiTheme.values().firstOrNull { it.key == key } ?: UiTheme.DEFAULT
+    }
+
+    private fun isBaochai(): Boolean = uiTheme() == UiTheme.BAOCHAI
 
     private fun isNight(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
-    private fun bgColor(): Int = if (isNight()) 0xFF0F1115.toInt() else 0xFFF5F6F8.toInt()
-    private fun cardColor(): Int = if (isNight()) 0xFF1A1E24.toInt() else 0xFFFFFFFF.toInt()
-    private fun primaryTextColor(): Int = if (isNight()) 0xFFF2F4F7.toInt() else 0xFF101418.toInt()
-    private fun secondaryTextColor(): Int = if (isNight()) 0xFF9AA3AF.toInt() else 0xFF667085.toInt()
-    private fun accentColor(): Int = 0xFF3B82F6.toInt()
+    private fun bgColor(): Int = when {
+        isBaochai() && isNight() -> 0xFF141C19.toInt()   // 青纱帐
+        isBaochai() -> 0xFFF5EFE3.toInt()                // 蜜合雪
+        isNight() -> 0xFF0F1115.toInt()
+        else -> 0xFFF5F6F8.toInt()
+    }
+
+    private fun cardColor(): Int = when {
+        isBaochai() && isNight() -> 0xFF1E2A25.toInt()   // 蘅芜夜
+        isBaochai() -> 0xFFFFFDF7.toInt()                // 雪洞白
+        isNight() -> 0xFF1A1E24.toInt()
+        else -> 0xFFFFFFFF.toInt()
+    }
+
+    private fun primaryTextColor(): Int = when {
+        isBaochai() && isNight() -> 0xFFF0E7D6.toInt()
+        isBaochai() -> 0xFF2B2620.toInt()                // 漆黑油光
+        isNight() -> 0xFFF2F4F7.toInt()
+        else -> 0xFF101418.toInt()
+    }
+
+    private fun secondaryTextColor(): Int = when {
+        isBaochai() && isNight() -> 0xFFA79E8C.toInt()
+        isBaochai() -> 0xFF8A7D6B.toInt()                // 蘅芜灰
+        isNight() -> 0xFF9AA3AF.toInt()
+        else -> 0xFF667085.toInt()
+    }
+
+    private fun accentColor(): Int = when {
+        isBaochai() && isNight() -> 0xFFB87A9B.toInt()   // 玫瑰紫（夜）
+        isBaochai() -> 0xFF8E5578.toInt()                // 玫瑰紫
+        else -> 0xFF3B82F6.toInt()
+    }
 
     /** 圆角背景（卡片/按钮/输入框共用）。 */
     private fun roundedBg(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
@@ -631,7 +675,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             states,
             intArrayOf(
                 accentColor(),
-                if (isNight()) 0xFF3A4149.toInt() else 0xFFD0D5DD.toInt()
+                when {
+                    isBaochai() && isNight() -> 0xFF33413A.toInt()
+                    isBaochai() -> 0xFFDCCFB4.toInt()    // 蜜合
+                    isNight() -> 0xFF3A4149.toInt()
+                    else -> 0xFFD0D5DD.toInt()
+                }
             )
         )
     }
@@ -1515,13 +1564,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     /** 主题分隔线颜色：深色模式下用白透明，浅色模式下用黑透明。 */
-    private fun themeDividerColor(): Int = try {
-        val typed = obtainStyledAttributes(intArrayOf(R.color.divider))
-        val value = typed.getColor(0, 0x22000000)
-        typed.recycle()
-        value
-    } catch (_: Throwable) {
-        0x22000000
+    private fun themeDividerColor(): Int {
+        if (isBaochai()) {
+            return if (isNight()) 0x33C9A24B.toInt() else 0x338A7D6B.toInt()
+        }
+        return try {
+            val typed = obtainStyledAttributes(intArrayOf(R.color.divider))
+            val value = typed.getColor(0, 0x22000000)
+            typed.recycle()
+            value
+        } catch (_: Throwable) {
+            0x22000000
+        }
     }
 
     /**
@@ -1791,6 +1845,79 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Throwable) {
             // 通知下次更新时也会同步，不阻断界面
+        }
+    }
+
+    /**
+     * 界面主题选择：默认深墨 / 宝钗·蘅芜，点选立即切换并重绘界面。
+     * 宝钗主题配色：蜜合雪底、雪洞白卡、玫瑰紫强调、金锁金描边，
+     * 夜里转青纱帐。取「艳冠群芳，任是无情也动人」的克制艳色。
+     */
+    private fun buildThemeSection(root: LinearLayout) {
+        val detail = LinearLayout(this)
+        detail.orientation = LinearLayout.VERTICAL
+        addDetailToggle(root, detail, "界面主题 · ${uiTheme().label}", section = true)
+        addLabel(
+            detail,
+            "宝钗·蘅芜：蜜合、玫瑰紫、葱黄与金锁金，雪洞般素净。切换后界面立即重绘。",
+            13f
+        )
+        val radios = ArrayList<RadioButton>()
+        UiTheme.values().forEach { theme ->
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.background = roundedBg(cardColor(), 16, themeDividerColor())
+            row.setPadding(dp(12), dp(10), dp(12), dp(10))
+            row.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, dp(4), 0, dp(4)) }
+
+            // 色卡预览：底色 + 强调色两块
+            val swatchBg = View(this)
+            swatchBg.background = roundedBg(
+                when (theme) {
+                    UiTheme.DEFAULT -> if (isNight()) 0xFF0F1115.toInt() else 0xFFF5F6F8.toInt()
+                    UiTheme.BAOCHAI -> if (isNight()) 0xFF141C19.toInt() else 0xFFF5EFE3.toInt()
+                }, 8, themeDividerColor()
+            )
+            swatchBg.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            row.addView(swatchBg)
+            val swatchAccent = View(this)
+            swatchAccent.background = roundedBg(
+                when (theme) {
+                    UiTheme.DEFAULT -> 0xFF3B82F6.toInt()
+                    UiTheme.BAOCHAI -> if (isNight()) 0xFFB87A9B.toInt() else 0xFF8E5578.toInt()
+                }, 8
+            )
+            swatchAccent.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                setMargins(dp(6), 0, 0, 0)
+            }
+            row.addView(swatchAccent)
+
+            val radio = RadioButton(this)
+            radio.buttonTintList = ColorStateList.valueOf(accentColor())
+            radio.textSize = 15f
+            radio.setTextColor(primaryTextColor())
+            radio.text = theme.label
+            radio.isChecked = theme == uiTheme()
+            radio.setPadding(dp(12), 0, 0, 0)
+            radios.add(radio)
+            row.addView(radio)
+
+            val select = {
+                if (theme != uiTheme()) {
+                    getSharedPreferences("ui_theme", MODE_PRIVATE)
+                        .edit().putString("theme", theme.key).apply()
+                    recreate()
+                } else {
+                    radios.forEach { it.isChecked = it === radio }
+                }
+            }
+            row.setOnClickListener { select() }
+            radio.setOnClickListener { select() }
+            detail.addView(row)
         }
     }
 

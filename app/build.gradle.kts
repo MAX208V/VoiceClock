@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -36,7 +38,7 @@ val decodeBaochaiAssets by tasks.registering {
     inputs.dir(srcDir)
     outputs.dir(baochaiResDir)
     doLast {
-        val decoder = java.util.Base64.getMimeDecoder()
+        val decoder = Base64.getMimeDecoder()
         fun decode(name: String, target: String) {
             val out = baochaiResDir.get().file(target).asFile
             out.parentFile.mkdirs()

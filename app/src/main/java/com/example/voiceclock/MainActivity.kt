@@ -263,6 +263,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // ---------- 播报预览（产品核心：一眼看到会念什么） ----------
         previewView = TextView(this)
         previewView?.let { styleCardText(it) }
+        if (isBaochai()) {
+            // 预览卡右上角挂金锁
+            val lock = getDrawable(R.drawable.ic_gold_lock)?.mutate()
+            lock?.setBounds(0, 0, dp(34), dp(34))
+            previewView?.setCompoundDrawables(null, null, lock, null)
+            previewView?.compoundDrawablePadding = dp(10)
+        }
         previewView?.text = "正在获取天气与节气…"
         root.addView(previewView)
         val previewRow = LinearLayout(this)
@@ -667,6 +674,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         else -> 0xFF3B82F6.toInt()
     }
 
+    /** 金锁金：宝钗主题的描边与点缀色。 */
+    private fun goldColor(): Int = 0xFFC9A24B.toInt()
+
     /** 圆角背景（卡片/按钮/输入框共用）。 */
     private fun roundedBg(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
         GradientDrawable().apply {
@@ -687,7 +697,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         view.thumbTintList = ColorStateList(
             states,
-            intArrayOf(0xFFFFFFFF.toInt(), if (isNight()) 0xFF9AA3AF.toInt() else 0xFFFFFFFF.toInt())
+            intArrayOf(
+                // 宝钗主题：开关珠子是金锁金
+                if (isBaochai()) goldColor() else 0xFFFFFFFF.toInt(),
+                if (isNight()) 0xFF9AA3AF.toInt() else 0xFFFFFFFF.toInt()
+            )
         )
         view.trackTintList = ColorStateList(
             states,
@@ -745,11 +759,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ).apply { setMargins(0, dp(6), 0, dp(6)) }
     }
 
-    /** 主按钮：蓝色填充、白字、圆角。 */
+    /** 主按钮：默认蓝色填充；宝钗主题为金锁按钮（金底 + 金锁图标）。 */
     private fun stylePrimaryButton(view: Button) {
         styleButton(view)
-        view.background = roundedBg(accentColor(), 14)
-        view.setTextColor(0xFFFFFFFF.toInt())
+        if (isBaochai()) {
+            view.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFFD9B45B.toInt(), 0xFFB98A2F.toInt())
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setStroke(maxOf(1, dp(1)), 0xFF8A6A24.toInt())
+            }
+            view.setTextColor(0xFF3A2A10.toInt())
+            val lock = getDrawable(R.drawable.ic_gold_lock)?.mutate()
+            lock?.setBounds(0, 0, dp(24), dp(24))
+            view.setCompoundDrawables(lock, null, null, null)
+            view.compoundDrawablePadding = dp(8)
+        } else {
+            view.background = roundedBg(accentColor(), 14)
+            view.setTextColor(0xFFFFFFFF.toInt())
+        }
         view.setTypeface(null, Typeface.BOLD)
         view.textSize = 16f
     }
@@ -782,6 +812,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 view.setTextColor(primaryTextColor())
                 view.setTypeface(null, Typeface.BOLD)
                 view.setPadding(0, dp(26), 0, dp(6))
+                if (isBaochai()) {
+                    // 牡丹花签点缀：艳冠群芳
+                    val peony = getDrawable(R.drawable.ic_peony)?.mutate()
+                    peony?.setBounds(0, 0, dp(22), dp(22))
+                    view.setCompoundDrawables(peony, null, null, null)
+                    view.compoundDrawablePadding = dp(7)
+                }
             }
             // 小节标题
             size >= 15f -> {
@@ -845,7 +882,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /** 切换标签选中态：选中为深墨/蓝色填充药丸 + 白字，未选中为次要文字。 */
     private fun setTabSelected(tab: TabView, selected: Boolean) {
         tab.root.background = if (selected) {
-            roundedBg(if (isNight()) accentColor() else primaryTextColor(), 999)
+            if (isBaochai()) {
+                roundedBg(accentColor(), 999, goldColor())
+            } else {
+                roundedBg(if (isNight()) accentColor() else primaryTextColor(), 999)
+            }
         } else {
             null
         }
@@ -1584,7 +1625,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /** 主题分隔线颜色：深色模式下用白透明，浅色模式下用黑透明。 */
     private fun themeDividerColor(): Int {
         if (isBaochai()) {
-            return if (isNight()) 0x33C9A24B.toInt() else 0x338A7D6B.toInt()
+            return if (isNight()) 0x55C9A24B.toInt() else 0x55C9A24B.toInt()
         }
         return try {
             val typed = obtainStyledAttributes(intArrayOf(R.color.divider))

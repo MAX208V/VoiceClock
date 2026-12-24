@@ -1,0 +1,36 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="20dp"
+    android:viewportWidth="240"
+    android:viewportHeight="20">
+    <!-- 祥云纹分隔带：卷云连绵，中央一朵牡丹 -->
+    <path
+        android:strokeColor="#C9A24B"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M2,12 C10,6 18,6 22,10 C25,13 22,16.5 18.5,16 C15.5,15.6 15,12.5 17.5,11.5 M26,12 C34,6 42,6 46,10 C49,13 46,16.5 42.5,16 C39.5,15.6 39,12.5 41.5,11.5 M50,12 C58,6 66,6 70,10 C73,13 70,16.5 66.5,16 C63.5,15.6 63,12.5 65.5,11.5 M74,12 C82,6 90,6 94,10 C97,13 94,16.5 90.5,16 C87.5,15.6 87,12.5 89.5,11.5" />
+    <path
+        android:strokeColor="#C9A24B"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M238,12 C230,6 222,6 218,10 C215,13 218,16.5 221.5,16 C224.5,15.6 225,12.5 222.5,11.5 M214,12 C206,6 198,6 194,10 C191,13 194,16.5 197.5,16 C200.5,15.6 201,12.5 198.5,11.5 M190,12 C182,6 174,6 170,10 C167,13 170,16.5 173.5,16 C176.5,15.6 177,12.5 174.5,11.5 M166,12 C158,6 150,6 146,10 C143,13 146,16.5 149.5,16 C152.5,15.6 153,12.5 150.5,11.5" />
+    <!-- 中央牡丹 -->
+    <path
+        android:fillColor="#8E5578"
+        android:pathData="M120,3 C124,6.5 124.5,10.5 120,13.5 C115.5,10.5 116,6.5 120,3 Z" />
+    <path
+        android:fillColor="#B87A9B"
+        android:pathData="M110,7 C114.5,7.5 117,10.5 116,14.5 C112,14 109.8,11 110,7 Z" />
+    <path
+        android:fillColor="#B87A9B"
+        android:pathData="M130,7 C125.5,7.5 123,10.5 124,14.5 C128,14 130.2,11 130,7 Z" />
+    <path
+        android:fillColor="#C9A24B"
+        android:pathData="M120,11.5 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+    <!-- 两侧小珠 -->
+    <path
+        android:fillColor="#A63D50"
+        android:pathData="M104,11 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0 M136,11 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" />
+</vector>

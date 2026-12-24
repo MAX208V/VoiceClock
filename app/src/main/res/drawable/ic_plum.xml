@@ -1,0 +1,50 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- 牡丹：宝钗花签「艳冠群芳」，五瓣层叠 + 金蕊 -->
+    <group android:pivotX="24" android:pivotY="24" android:rotation="0">
+        <path android:fillColor="#C96A72"
+            android:pathData="M24,5 C29,10 30,16 24,21 C18,16 19,10 24,5 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="72">
+        <path android:fillColor="#C96A72"
+            android:pathData="M24,5 C29,10 30,16 24,21 C18,16 19,10 24,5 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="144">
+        <path android:fillColor="#C96A72"
+            android:pathData="M24,5 C29,10 30,16 24,21 C18,16 19,10 24,5 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="216">
+        <path android:fillColor="#C96A72"
+            android:pathData="M24,5 C29,10 30,16 24,21 C18,16 19,10 24,5 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="288">
+        <path android:fillColor="#C96A72"
+            android:pathData="M24,5 C29,10 30,16 24,21 C18,16 19,10 24,5 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="36">
+        <path android:fillColor="#A63D50"
+            android:pathData="M24,11 C27.5,14.5 28,18.5 24,22 C20,18.5 20.5,14.5 24,11 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="108">
+        <path android:fillColor="#A63D50"
+            android:pathData="M24,11 C27.5,14.5 28,18.5 24,22 C20,18.5 20.5,14.5 24,11 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="180">
+        <path android:fillColor="#A63D50"
+            android:pathData="M24,11 C27.5,14.5 28,18.5 24,22 C20,18.5 20.5,14.5 24,11 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="252">
+        <path android:fillColor="#A63D50"
+            android:pathData="M24,11 C27.5,14.5 28,18.5 24,22 C20,18.5 20.5,14.5 24,11 Z" />
+    </group>
+    <group android:pivotX="24" android:pivotY="24" android:rotation="324">
+        <path android:fillColor="#A63D50"
+            android:pathData="M24,11 C27.5,14.5 28,18.5 24,22 C20,18.5 20.5,14.5 24,11 Z" />
+    </group>
+    <path
+        android:fillColor="#C9A24B"
+        android:pathData="M24,20.5 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+</vector>

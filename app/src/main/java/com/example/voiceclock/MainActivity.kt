@@ -214,6 +214,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(168)
             ).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) }
             outer.addView(banner)
+            val divider = ImageView(this)
+            divider.setImageResource(R.drawable.ic_cloud_divider)
+            divider.scaleType = ImageView.ScaleType.FIT_XY
+            divider.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(20)
+            ).apply { setMargins(dp(16), dp(2), dp(16), dp(0)) }
+            outer.addView(divider)
         }
 
         val clockRoot = LinearLayout(this)
@@ -264,6 +271,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         previewView = TextView(this)
         previewView?.let { styleCardText(it) }
         if (isBaochai()) {
+            // 预览卡窗棂双框：外金、内玫瑰
+            previewView?.background = android.graphics.drawable.LayerDrawable(
+                arrayOf(
+                    roundedBg(cardColor(), 14, goldColor()),
+                    roundedBg(0x00000000, 11, 0x668E5578.toInt())
+                )
+            ).apply {
+                setLayerInset(1, dp(5), dp(5), dp(5), dp(5))
+            }
             // 预览卡右上角挂金锁
             val lock = getDrawable(R.drawable.ic_gold_lock)?.mutate()
             lock?.setBounds(0, 0, dp(34), dp(34))
@@ -813,8 +829,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 view.setTypeface(null, Typeface.BOLD)
                 view.setPadding(0, dp(26), 0, dp(6))
                 if (isBaochai()) {
-                    // 牡丹花签点缀：艳冠群芳
-                    val peony = getDrawable(R.drawable.ic_peony)?.mutate()
+                    // 花签点缀：播报牡丹、音频菊花、排程梅花、上下班海棠
+                    val flowerRes = when {
+                        "音频" in text -> R.drawable.ic_chrysanthemum
+                        "排程" in text || "星期" in text -> R.drawable.ic_plum
+                        "上下班" in text || "时段" in text -> R.drawable.ic_haitang
+                        else -> R.drawable.ic_peony
+                    }
+                    val peony = getDrawable(flowerRes)?.mutate()
                     peony?.setBounds(0, 0, dp(22), dp(22))
                     view.setCompoundDrawables(peony, null, null, null)
                     view.compoundDrawablePadding = dp(7)

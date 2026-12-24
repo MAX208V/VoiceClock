@@ -32,28 +32,28 @@ class HistoryActivity : Activity() {
 
     private fun bgColor(): Int = when {
         isBaochai() && isNight() -> 0xFF141C19.toInt()
-        isBaochai() -> 0xFFF5EFE3.toInt()
+        isBaochai() -> 0xFFF3F0E9.toInt()
         isNight() -> 0xFF0F1115.toInt()
         else -> 0xFFF5F6F8.toInt()
     }
 
     private fun cardColor(): Int = when {
         isBaochai() && isNight() -> 0xFF1E2A25.toInt()
-        isBaochai() -> 0xFFFFFDF7.toInt()
+        isBaochai() -> 0xFFFCFBF7.toInt()
         isNight() -> 0xFF1A1E24.toInt()
         else -> 0xFFFFFFFF.toInt()
     }
 
     private fun primaryTextColor(): Int = when {
         isBaochai() && isNight() -> 0xFFF0E7D6.toInt()
-        isBaochai() -> 0xFF2B2620.toInt()
+        isBaochai() -> 0xFF2A2D2B.toInt()
         isNight() -> 0xFFF2F4F7.toInt()
         else -> 0xFF101418.toInt()
     }
 
     private fun secondaryTextColor(): Int = when {
         isBaochai() && isNight() -> 0xFFA79E8C.toInt()
-        isBaochai() -> 0xFF8A7D6B.toInt()
+        isBaochai() -> 0xFF7D8478.toInt()
         isNight() -> 0xFF9AA3AF.toInt()
         else -> 0xFF667085.toInt()
     }
@@ -71,17 +71,11 @@ class HistoryActivity : Activity() {
         button.textSize = 15f
         button.setTextColor(primaryTextColor())
         button.background = if (isBaochai()) {
-            roundedBg(if (isNight()) cardColor() else 0xFFFBF6EA.toInt(), 14, 0xFFC9A24B.toInt())
+            roundedBg(cardColor(), 14, 0x2EC9A24B.toInt())
         } else {
             roundedBg(cardColor(), 14, if (isNight()) 0x26FFFFFF else 0x1A101418)
         }
         button.minHeight = dp(48)
-        if (isBaochai()) {
-            val icon = getDrawable(iconRes)?.mutate()
-            icon?.setBounds(0, 0, dp(22), dp(22))
-            button.setCompoundDrawables(icon, null, null, null)
-            button.compoundDrawablePadding = dp(7)
-        }
         button.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -106,12 +100,7 @@ class HistoryActivity : Activity() {
             setTextColor(primaryTextColor())
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(14), 0, dp(4))
-            if (isBaochai()) {
-                val peony = getDrawable(R.drawable.ic_peony)?.mutate()
-                peony?.setBounds(0, 0, dp(26), dp(26))
-                setCompoundDrawables(peony, null, null, null)
-                compoundDrawablePadding = dp(8)
-            }
+            if (isBaochai()) setTypeface(Typeface.create("serif", Typeface.BOLD))
         })
         root.addView(TextView(this).apply {
             text = "只保留当天记录。语音完整播放后记录，包含自动报时和试听。"
@@ -163,7 +152,7 @@ class HistoryActivity : Activity() {
                 setTextColor(primaryTextColor())
                 background = roundedBg(
                     cardColor(), 14,
-                    if (isBaochai()) 0x55C9A24B.toInt()
+                    if (isBaochai()) 0x2EC9A24B.toInt()
                     else if (isNight()) 0x26FFFFFF else 0x1A101418
                 )
                 setPadding(dp(14), dp(12), dp(14), dp(12))

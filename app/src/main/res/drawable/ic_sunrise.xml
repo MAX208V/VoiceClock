@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+    <!-- 朝阳初升：开始 -->
+    <path android:fillColor="#D9A441" android:pathData="M14,32 a10,10 0 0,1 20,0 Z" />
+    <path android:strokeColor="#C9A24B" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M24,8 L24,13 M10,16 L13.5,19.5 M38,16 L34.5,19.5 M6,30 L11,30 M42,30 L37,30" />
+    <path android:strokeColor="#8E5578" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M6,38 C12,35 18,41 24,38 C30,35 36,41 42,38" />
+    <path android:strokeColor="#8A6A24" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M10,44 L38,44" />
+</vector>

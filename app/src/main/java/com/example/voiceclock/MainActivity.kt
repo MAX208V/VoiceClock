@@ -793,7 +793,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "权限" in text -> R.drawable.ic_door_ring
             "添加时段" in text -> R.drawable.ic_haitang
             "添加" in text -> R.drawable.ic_ruyi
-            "上班" in text || "下班" in text || "休息" in text -> R.drawable.ic_sundial
+            "开始" in text || "上班" in text -> R.drawable.ic_sunrise
+            "结束" in text || "下班" in text -> R.drawable.ic_moon
+            "休息" in text -> R.drawable.ic_sundial
             text.any { it.isDigit() } && ":" in text -> R.drawable.ic_sundial
             else -> R.drawable.ic_peony
         }
@@ -2337,7 +2339,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             val startButton = Button(this)
             startButton.text = Schedule.clock(slot.start)
-            if (isBaochai()) styleButton(startButton)
+            if (isBaochai()) {
+                styleButton(startButton)
+                startButton.setPadding(dp(8), dp(10), dp(8), dp(10))
+            }
             startButton.setOnClickListener {
                 pickTime(slot.start) { hour, minute ->
                     if (index < slots.size) {
@@ -2351,11 +2356,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             val divider = TextView(this)
             divider.text = " 至 "
+            divider.setTextColor(secondaryTextColor())
+            divider.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
             row.addView(divider)
 
             val endButton = Button(this)
             endButton.text = Schedule.clock(slot.end)
-            if (isBaochai()) styleButton(endButton)
+            if (isBaochai()) {
+                styleButton(endButton)
+                endButton.setPadding(dp(8), dp(10), dp(8), dp(10))
+            }
             endButton.setOnClickListener {
                 pickTime(slot.end) { hour, minute ->
                     if (index < slots.size) {
@@ -2369,7 +2382,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             val deleteButton = Button(this)
             deleteButton.text = "删除"
-            if (isBaochai()) styleButton(deleteButton)
+            if (isBaochai()) {
+                styleButton(deleteButton)
+                // styleButton 默认整行宽，行内必须改回包裹，否则挤没时间
+                deleteButton.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(dp(6), dp(6), 0, dp(6)) }
+                deleteButton.setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
             deleteButton.setOnClickListener {
                 if (index < slots.size) {
                     slots.removeAt(index)

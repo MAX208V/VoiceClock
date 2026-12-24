@@ -214,13 +214,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(168)
             ).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) }
             outer.addView(banner)
-            val divider = ImageView(this)
-            divider.setImageResource(R.drawable.ic_cloud_divider)
-            divider.scaleType = ImageView.ScaleType.FIT_XY
-            divider.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(20)
-            ).apply { setMargins(dp(16), dp(2), dp(16), dp(0)) }
-            outer.addView(divider)
         }
 
         val clockRoot = LinearLayout(this)
@@ -761,12 +754,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ).apply { setMargins(0, dp(6), 0, dp(6)) }
     }
 
-    /** 次级按钮：卡片底 + 细边框 + 圆角，不抢主操作的视觉权重。 */
+    /** 次级按钮：卡片底 + 细边框 + 圆角；宝钗主题蜜合底、金边、配古典图标。 */
     private fun styleButton(view: Button) {
         view.isAllCaps = false
         view.textSize = 15f
         view.setTextColor(primaryTextColor())
-        view.background = roundedBg(cardColor(), 14, themeDividerColor())
+        view.background = if (isBaochai()) {
+            roundedBg(if (isNight()) cardColor() else 0xFFFBF6EA.toInt(), 14, goldColor())
+        } else {
+            roundedBg(cardColor(), 14, themeDividerColor())
+        }
+        if (isBaochai()) {
+            // 文字常在样式之后才设置，等布局时按文字配图标
+            view.post { decorateButton(view) }
+        }
         view.minHeight = dp(48)
         view.setPadding(dp(16), dp(10), dp(16), dp(10))
         view.layoutParams = LinearLayout.LayoutParams(
@@ -775,8 +776,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ).apply { setMargins(0, dp(6), 0, dp(6)) }
     }
 
+    /**
+     * 宝钗主题按钮装饰：按功能配古典图标——
+     * 今日记录卷轴、试听团扇、铃声编钟、恢复如意、权限门环、
+     * 时刻日晷、添加时段海棠，其余牡丹。主按钮已有金锁，不重复。
+     */
+    private fun decorateButton(view: Button) {
+        if (!isBaochai() || view.tag == "primary") return
+        val text = view.text?.toString().orEmpty()
+        if (text.isBlank()) return
+        val res = when {
+            "记录" in text -> R.drawable.ic_scroll
+            "试听" in text -> R.drawable.ic_fan
+            "铃声" in text || "提示音" in text && "恢复" !in text -> R.drawable.ic_bell
+            "恢复" in text -> R.drawable.ic_ruyi
+            "权限" in text -> R.drawable.ic_door_ring
+            "添加时段" in text -> R.drawable.ic_haitang
+            "添加" in text -> R.drawable.ic_ruyi
+            "上班" in text || "下班" in text || "休息" in text -> R.drawable.ic_sundial
+            text.any { it.isDigit() } && ":" in text -> R.drawable.ic_sundial
+            else -> R.drawable.ic_peony
+        }
+        val icon = getDrawable(res)?.mutate()
+        icon?.setBounds(0, 0, dp(22), dp(22))
+        view.setCompoundDrawables(icon, null, null, null)
+        view.compoundDrawablePadding = dp(7)
+    }
+
     /** 主按钮：默认蓝色填充；宝钗主题为金锁按钮（金底 + 金锁图标）。 */
     private fun stylePrimaryButton(view: Button) {
+        view.tag = "primary"
         styleButton(view)
         if (isBaochai()) {
             view.background = GradientDrawable(
@@ -2308,6 +2337,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             val startButton = Button(this)
             startButton.text = Schedule.clock(slot.start)
+            if (isBaochai()) styleButton(startButton)
             startButton.setOnClickListener {
                 pickTime(slot.start) { hour, minute ->
                     if (index < slots.size) {
@@ -2325,6 +2355,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             val endButton = Button(this)
             endButton.text = Schedule.clock(slot.end)
+            if (isBaochai()) styleButton(endButton)
             endButton.setOnClickListener {
                 pickTime(slot.end) { hour, minute ->
                     if (index < slots.size) {
@@ -2338,6 +2369,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             val deleteButton = Button(this)
             deleteButton.text = "删除"
+            if (isBaochai()) styleButton(deleteButton)
             deleteButton.setOnClickListener {
                 if (index < slots.size) {
                     slots.removeAt(index)

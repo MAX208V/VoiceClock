@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+    <!-- 日晷 -->
+    <path android:fillColor="#F5EFE3" android:strokeColor="#8A6A24" android:strokeWidth="2"
+        android:pathData="M24,10 m-16,0 a16,16 0 1,0 32,0 a16,16 0 1,0 -32,0" />
+    <path android:strokeColor="#C9A24B" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M24,12 L24,16 M10,26 L14,26 M38,26 L34,26 M14,16 L17,19 M34,16 L31,19" />
+    <path android:fillColor="#8E5578" android:pathData="M24,26 L24,13 L31,26 Z" />
+    <path android:fillColor="#A63D50" android:pathData="M24,23.5 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
+    <path android:fillColor="#8A6A24" android:pathData="M14,43 L34,43 L37,47 L11,47 Z" />
+</vector>

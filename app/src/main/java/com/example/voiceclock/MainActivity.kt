@@ -2341,7 +2341,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startButton.text = Schedule.clock(slot.start)
             if (isBaochai()) {
                 styleButton(startButton)
+                startButton.tag = "primary"  // 时段按钮不配图标，时间看得清
                 startButton.setPadding(dp(8), dp(10), dp(8), dp(10))
+                startButton.textSize = 17f
             }
             startButton.setOnClickListener {
                 pickTime(slot.start) { hour, minute ->
@@ -2367,7 +2369,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             endButton.text = Schedule.clock(slot.end)
             if (isBaochai()) {
                 styleButton(endButton)
+                endButton.tag = "primary"
                 endButton.setPadding(dp(8), dp(10), dp(8), dp(10))
+                endButton.textSize = 17f
             }
             endButton.setOnClickListener {
                 pickTime(slot.end) { hour, minute ->

@@ -772,7 +772,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setStroke(maxOf(1, dp(1)), 0xFF8A6A24.toInt())
             }
             view.setTextColor(0xFF3A2A10.toInt())
-            val lock = getDrawable(R.drawable.ic_gold_lock)?.mutate()
+            val lock = getDrawable(R.drawable.ic_gold_lock_dark)?.mutate()
             lock?.setBounds(0, 0, dp(24), dp(24))
             view.setCompoundDrawables(lock, null, null, null)
             view.compoundDrawablePadding = dp(8)

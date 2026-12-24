@@ -365,6 +365,7 @@ class ClockService : Service(), TextToSpeech.OnInitListener {
         if (activeId != null || token != buildToken) return
         val id = tracker.begin(SpeechRecord(now, text, source))
         activeId = id
+        ThemeSettings.applyVoice(this, tts)
         val result = try {
             TimeSpeech.speak(tts, text, id)
         } catch (_: Throwable) {

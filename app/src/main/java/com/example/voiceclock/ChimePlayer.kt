@@ -115,16 +115,20 @@ class ChimePlayer(context: Context) {
         val token = ++session
         when (source) {
             ChimeSource.SILENT -> onDone()
-            ChimeSource.DEFAULT -> playRaw(R.raw.time_chime, maxSeconds, token, onDone)
+            ChimeSource.DEFAULT -> playRaw(builtInChimeRes(), maxSeconds, token, onDone)
             ChimeSource.SYSTEM -> {
                 if (uri.isBlank()) {
-                    playRaw(R.raw.time_chime, maxSeconds, token, onDone)
+                    playRaw(builtInChimeRes(), maxSeconds, token, onDone)
                 } else {
                     playUri(uri, maxSeconds, token, onDone)
                 }
             }
         }
     }
+
+    /** 内置提示音：宝钗主题用红楼梦风格古筝琶音，默认主题用三声滴。 */
+    private fun builtInChimeRes(): Int =
+        if (ThemeSettings.isBaochai(appContext)) R.raw.chime_baochai else R.raw.time_chime
 
     private fun playRaw(resId: Int, maxSeconds: Int, token: Int, onDone: () -> Unit) {
         if (token != session) {
@@ -249,7 +253,7 @@ class ChimePlayer(context: Context) {
                 }
                 if (player === errored) player = null
                 lastProblem = "系统铃声解码失败（what=$what），已改用内置提示音"
-                playRaw(R.raw.time_chime, maxSeconds, token, onDone)
+                playRaw(builtInChimeRes(), maxSeconds, token, onDone)
                 true
             }
             mp.prepareAsync()
@@ -263,7 +267,7 @@ class ChimePlayer(context: Context) {
                 // 忽略
             }
             if (player === mp) player = null
-            playRaw(R.raw.time_chime, maxSeconds, token, onDone)
+            playRaw(builtInChimeRes(), maxSeconds, token, onDone)
         }
     }
 

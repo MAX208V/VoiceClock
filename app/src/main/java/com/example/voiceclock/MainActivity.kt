@@ -198,6 +198,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tabBar.addView(tabDivider)
         outer.addView(tabBar)
 
+        // 宝钗主题人物横幅：87 版服化风格的宝钗形象（蜜合袄、玫瑰紫褂、金锁、蘅芜苑）
+        if (isBaochai()) {
+            val banner = ImageView(this)
+            banner.setImageResource(R.drawable.baochai_banner)
+            banner.scaleType = ImageView.ScaleType.CENTER_CROP
+            banner.contentDescription = "薛宝钗 · 蘅芜苑"
+            banner.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(18).toFloat())
+                }
+            }
+            banner.clipToOutline = true
+            banner.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(168)
+            ).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) }
+            outer.addView(banner)
+        }
+
         val clockRoot = LinearLayout(this)
         clockRoot.orientation = LinearLayout.VERTICAL
         clockRoot.setPadding(dp(16), dp(4), dp(16), dp(32))
@@ -1859,7 +1877,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addDetailToggle(root, detail, "界面主题 · ${uiTheme().label}", section = true)
         addLabel(
             detail,
-            "宝钗·蘅芜：蜜合、玫瑰紫、葱黄与金锁金，雪洞般素净。切换后界面立即重绘。",
+            "宝钗·蘅芜：蜜合、玫瑰紫与金锁金，雪洞般素净；内置提示音换红楼梦风格古筝琶音，播报换温婉女声。切换后界面立即重绘。",
             13f
         )
         val radios = ArrayList<RadioButton>()
@@ -2340,6 +2358,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val now = ZonedDateTime.now()
                 previewTracker.clear()
                 val id = previewTracker.begin(SpeechRecord(now, text, source))
+                ThemeSettings.applyVoice(this@MainActivity, tts)
                 val result = try {
                     TimeSpeech.speak(tts, text, id)
                 } catch (_: Throwable) {

@@ -214,6 +214,7 @@ class OffWorkService : Service(), TextToSpeech.OnInitListener {
             // 停顿与正文合并成一句，避免「前导停顿 + QUEUE_ADD 正文」的排队竞态。
             // 之前分开两次 speak，部分引擎在前导逗号结束时就把队列清空，
             // 正文只念出开头两个字就戛然而止。
+            ThemeSettings.applyVoice(this, engine)
             val result = engine.speak(
                 TimeSpeech.LEAD_TEXT + text,
                 TextToSpeech.QUEUE_FLUSH,

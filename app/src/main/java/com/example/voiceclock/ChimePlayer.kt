@@ -126,7 +126,7 @@ class ChimePlayer(context: Context) {
         }
     }
 
-    /** 内置提示音：宝钗主题用红楼梦风格古筝琶音，默认主题用三声滴。 */
+    /** 内置提示音：宝钗主题用真琴泛音录音，默认主题用三声滴。 */
     private fun builtInChimeRes(): Int =
         if (ThemeSettings.isBaochai(appContext)) R.raw.chime_baochai else R.raw.time_chime
 

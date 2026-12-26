@@ -1946,7 +1946,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addDetailToggle(root, detail, "界面主题 · ${uiTheme().label}", section = true)
         addLabel(
             detail,
-            "宝钗·蘅芜：蜜合、玫瑰紫与金锁金，雪洞般素净；内置提示音换红楼梦风格古筝琶音，播报换温婉女声。切换后界面立即重绘。",
+            "宝钗·蘅芜：冷雪、深玫瑰紫与一线金，雪洞般素净，藏而不露；内置提示音为真琴泛音，播报换温婉女声。切换后界面立即重绘。",
             13f
         )
         val radios = ArrayList<RadioButton>()
@@ -1966,7 +1966,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             swatchBg.background = roundedBg(
                 when (theme) {
                     UiTheme.DEFAULT -> if (isNight()) 0xFF0F1115.toInt() else 0xFFF5F6F8.toInt()
-                    UiTheme.BAOCHAI -> if (isNight()) 0xFF141C19.toInt() else 0xFFF5EFE3.toInt()
+                    UiTheme.BAOCHAI -> if (isNight()) 0xFF141C19.toInt() else 0xFFF3F0E9.toInt()
                 }, 8, themeDividerColor()
             )
             swatchBg.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
@@ -1975,7 +1975,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             swatchAccent.background = roundedBg(
                 when (theme) {
                     UiTheme.DEFAULT -> 0xFF3B82F6.toInt()
-                    UiTheme.BAOCHAI -> if (isNight()) 0xFFB87A9B.toInt() else 0xFF8E5578.toInt()
+                    UiTheme.BAOCHAI -> if (isNight()) 0xFFB98AA5.toInt() else 0xFF7A4A63.toInt()
                 }, 8
             )
             swatchAccent.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {

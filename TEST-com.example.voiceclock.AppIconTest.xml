@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.voiceclock.AppIconTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:10:59" hostname="runnervmee2he" time="0.021">
+  <properties/>
+  <testcase name="freshInstallSelectsDefault" classname="com.example.voiceclock.AppIconTest" time="0.012"/>
+  <testcase name="notificationAccentDistinguishesVariants" classname="com.example.voiceclock.AppIconTest" time="0.002"/>
+  <testcase name="savedVariantResolvesByKey" classname="com.example.voiceclock.AppIconTest" time="0.001"/>
+  <testcase name="switchedVariantIsCurrent" classname="com.example.voiceclock.AppIconTest" time="0.0"/>
+  <testcase name="variantsAreWellFormed" classname="com.example.voiceclock.AppIconTest" time="0.005"/>
+  <testcase name="allDisabledFallsBackToDefault" classname="com.example.voiceclock.AppIconTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
